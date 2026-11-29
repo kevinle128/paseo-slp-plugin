@@ -19,13 +19,17 @@ export function signalPlan(options: SignalOptions): SignalPlan {
   return { type: "group", pid: -options.pid, signal: options.signal };
 }
 
+// Callers signal from timers and child event handlers, where a throw exits the
+// whole plugin process and with it every Antigravity seat. A failed group
+// signal (ESRCH: group gone; EPERM: no member could be signalled) affects only
+// this seat, so it never throws.
 export function signalProcess(options: SignalOptions): void | Promise<void> {
   const plan = signalPlan(options);
   if (plan.type === "tree") return killTree(plan);
   try {
     process.kill(plan.pid, plan.signal);
-  } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
+  } catch {
+    // Nothing else can be signalled for this group.
   }
 }
 

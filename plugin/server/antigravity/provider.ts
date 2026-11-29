@@ -13,6 +13,7 @@ import {
 } from "@getpaseo/plugin/server/provider";
 import { getCatalog, getStatus } from "./internal/catalog.ts";
 import { Session } from "./internal/session.ts";
+import { defaultStateRootConfig, sweepStateRoots, type StateRootConfig } from "./internal/state-root.ts";
 import { AntigravityError } from "./internal/wire.ts";
 
 const capabilities = [
@@ -29,7 +30,9 @@ function configuredLaunch(launch: ProviderLaunch | undefined): launch is Provide
   return launch !== undefined && !launch.args.includes(unconfiguredScript);
 }
 
-export function createAntigravityProvider(id = "antigravity", label = "Antigravity"): ProviderRegistration {
+// `state` defaults to the served daemon home and the user's ~/.gemini, read when a
+// provider call needs them; tests pass fixture directories instead.
+export function createAntigravityProvider(id = "antigravity", label = "Antigravity", state?: StateRootConfig): ProviderRegistration {
   return {
     id,
     label,
@@ -46,7 +49,7 @@ export function createAntigravityProvider(id = "antigravity", label = "Antigravi
           available: false,
           diagnostic: "SLP Antigravity has no configured launcher. Activate or rebind SLP before opening a session.",
         };
-      return getStatus(launch);
+      return getStatus(launch, state ?? defaultStateRootConfig());
     },
     async getCatalogCacheKey({ launch }) {
       if (!configuredLaunch(launch)) return undefined;
@@ -61,7 +64,7 @@ export function createAntigravityProvider(id = "antigravity", label = "Antigravi
       if (!configuredLaunch(request.launch))
         throw new AntigravityError("The daemon must supply the Antigravity launch");
       const negotiated = negotiateProviderCapabilities(request.capabilities, capabilities);
-      return createConnection(request.launch, negotiated);
+      return createConnection(request.launch, negotiated, state ?? defaultStateRootConfig());
     },
   };
 }
@@ -69,12 +72,15 @@ export function createAntigravityProvider(id = "antigravity", label = "Antigravi
 function createConnection(
   launch: ProviderLaunch,
   negotiated: readonly string[],
+  state: StateRootConfig,
 ): ProviderConnection {
   const sessions = new Map<string, Session>();
   const listeners = new Set<(event: ProviderEvent) => void>();
   let discovered: ProviderCatalog | null = null;
   let closed = false;
   let pending = Promise.resolve();
+  // Cleanup is best effort: a root that cannot be removed now is tried again at the next start.
+  void sweepStateRoots(state).catch(() => undefined);
 
   function emit(event: ProviderEvent): void {
     if (closed) return;
@@ -93,7 +99,7 @@ function createConnection(
   async function dispatch(input: ProviderInput): Promise<void> {
     switch (input.type) {
       case "catalog":
-        discovered = await getCatalog(launch, input.cwd);
+        discovered = await getCatalog(launch, state, input.cwd);
         emit({
           type: "catalog",
           requestId: input.requestId,
@@ -103,13 +109,14 @@ function createConnection(
       case "session.open": {
         if (sessions.has(input.sessionId))
           throw new AntigravityError(`Session already exists: ${input.sessionId}`);
-        if (discovered === null) discovered = await getCatalog(launch, input.config.cwd);
+        if (discovered === null) discovered = await getCatalog(launch, state, input.config.cwd);
         const opened = new Session({
           id: input.sessionId,
           config: input.config,
           persistence: input.persistence,
           catalog,
           launch,
+          state,
           emit,
         });
         sessions.set(input.sessionId, opened);

@@ -17,6 +17,13 @@ function relayEnv(electron: boolean): Record<string, string> | undefined {
   return electron ? { ELECTRON_RUN_AS_NODE: "1" } : undefined;
 }
 
+// agy drops any tool whose name `mcp_<server>_<tool>` exceeds 64 characters.
+// A 16-hex namespace keeps Paseo's longest tool names inside that limit;
+// sessions retained with the older 32-hex namespace still load unchanged.
+export function newMcpNamespace(): string {
+  return randomUUID().replaceAll("-", "").slice(0, 16);
+}
+
 export function mcpMapping(config: ProviderSessionConfig, namespace: string): Record<string, string> {
   return Object.fromEntries(Object.keys(config.mcpServers).sort().map((name, index) => [name, `slp-${namespace}-${index}`]));
 }
@@ -45,7 +52,7 @@ export class McpFiles {
 
   private readonly namespace: string;
   private readonly electron: boolean;
-  constructor(namespace = randomUUID().replaceAll("-", ""), electron = Boolean(process.versions.electron)) {
+  constructor(namespace = newMcpNamespace(), electron = Boolean(process.versions.electron)) {
     this.namespace = namespace;
     this.electron = electron;
   }

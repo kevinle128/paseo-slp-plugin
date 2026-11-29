@@ -13,15 +13,18 @@ import type {
   ProviderTimelineItem,
   ProviderUsage,
 } from "@getpaseo/plugin/server/provider";
-import { mcpBinding, mcpEnvironment, mcpMapping, McpFiles } from "./mcp.ts";
+import { mcpBinding, mcpEnvironment, mcpMapping, McpFiles, newMcpNamespace } from "./mcp.ts";
 import { startDriver, selection, type Driver } from "./process.ts";
 import { validateSelection } from "./catalog.ts";
 import { PromptFiles } from "./prompt.ts";
+import { copySharedConversation, discardSeatStateRoot, newStateRootId, openSeatStateRoot, releaseSeatStateRoot, type StateRootConfig } from "./state-root.ts";
 import { toolItem } from "./timeline.ts";
 import { AntigravityError, diagnostic, type Frame, type Step } from "./wire.ts";
 
+const mcpNamespace = z.string().regex(/^(?:[a-f0-9]{16}|[a-f0-9]{32})$/);
 const persistenceSchema = z.union([
-  z.object({ version: z.literal(3), data: z.object({ conversationId: z.string().min(1), mcpBinding: z.string().regex(/^[a-f0-9]{64}$/), mcpNamespace: z.string().regex(/^[a-f0-9]{32}$/) }).strict() }).strict(),
+  z.object({ version: z.literal(4), data: z.object({ conversationId: z.string().min(1), mcpBinding: z.string().regex(/^[a-f0-9]{64}$/), mcpNamespace, stateRootId: z.string().regex(/^[a-f0-9]{16}$/) }).strict() }).strict(),
+  z.object({ version: z.literal(3), data: z.object({ conversationId: z.string().min(1), mcpBinding: z.string().regex(/^[a-f0-9]{64}$/), mcpNamespace }).strict() }).strict(),
   z.object({ version: z.literal(1), data: z.object({ conversationId: z.string().min(1) }).strict() }).strict(),
   z.object({ version: z.literal(2), data: z.object({ conversationId: z.string().min(1), mcpBinding: z.string().regex(/^[a-f0-9]{64}$/) }).strict() }).strict(),
 ]);
@@ -43,6 +46,7 @@ interface SessionOptions {
   id: string;
   config: ProviderSessionConfig;
   launch: ProviderLaunch;
+  state: StateRootConfig;
   catalog(): ProviderCatalog;
   persistence?: ProviderPersistence;
   emit(event: ProviderEvent): void;
@@ -52,6 +56,14 @@ export class Session {
   private state: State = { type: "dormant" };
   private config: ProviderSessionConfig;
   private conversationId: string | null;
+  // Names the private agy store that holds this conversation. Null only for a
+  // conversation retained before seats had their own store, until it is copied in.
+  private stateRootId: string | null;
+  // The root this session holds while it is open; null before the first start and after close.
+  private heldRoot: string | null = null;
+  private migrated = false;
+  // A session with no retained persistence and no persistence of its own leaves nothing to resume.
+  private readonly ephemeral: boolean;
   private readonly mcpFiles: McpFiles;
   private readonly mcpNamespace: string;
   private readonly promptFiles = new PromptFiles();
@@ -62,10 +74,13 @@ export class Session {
     this.options = options;
     this.config = { ...options.config, mode: options.config.mode ?? "full-access" };
     const retained = options.persistence ? persistenceSchema.parse(options.persistence) : null;
-    this.mcpNamespace = retained?.version === 3 ? retained.data.mcpNamespace : randomUUID().replaceAll("-", "");
+    const bound = retained?.version === 3 || retained?.version === 4 ? retained : null;
+    this.mcpNamespace = bound ? bound.data.mcpNamespace : newMcpNamespace();
+    this.stateRootId = retained ? (retained.version === 4 ? retained.data.stateRootId : null) : newStateRootId();
+    this.ephemeral = retained === null && !this.config.persist;
     const names = Object.keys(this.config.mcpServers);
-    const incompatible = retained && (retained.version === 3
-      ? retained.data.mcpBinding !== mcpBinding(this.config, this.mcpNamespace)
+    const incompatible = retained && (bound
+      ? bound.data.mcpBinding !== mcpBinding(this.config, this.mcpNamespace)
       : names.length > 0 || (retained.version === 2 && retained.data.mcpBinding !== mcpBinding(this.config)));
     if (incompatible) {
       throw new AntigravityError("Antigravity retained MCP namespace, server names or transport ABI differ; start a new conversation", "MCP_BINDING_CHANGED");
@@ -91,6 +106,17 @@ export class Session {
     this.publishConfig();
     this.emit({ type: "session.commands", sessionId: this.options.id, commands: [] });
     this.emit({ type: "session.ready", requestId, sessionId: this.options.id });
+    if (this.migrated)
+      this.emit({
+        type: "session.notice",
+        sessionId: this.options.id,
+        notice: {
+          id: `${this.options.id}:migrated`,
+          severity: "info",
+          title: "Conversation moved into its own Antigravity store",
+          description: "It now runs apart from other Antigravity seats. The original stays in the shared store; `agy conversations clean` removes it.",
+        },
+      });
   }
 
   async prompt(prompt: ProviderPrompt): Promise<void> {
@@ -184,7 +210,13 @@ export class Session {
     try {
       if (state.type !== "dormant" && state.type !== "closed") await state.driver.stop("close");
     } finally {
-      try { await this.promptFiles.close(); } finally { await this.mcpFiles.close(); }
+      // The root hold is released even when temp cleanup fails; a hold left
+      // behind would refuse every later open of this seat until restart.
+      try {
+        try { await this.promptFiles.close(); } finally { await this.mcpFiles.close(); }
+      } finally {
+        await this.releaseStateRoot();
+      }
     }
     if (state.type === "running") {
       this.finishTools(state.turn, "canceled");
@@ -194,6 +226,38 @@ export class Session {
         turnId: state.turn.id,
         state: "canceled",
       });
+    }
+  }
+
+  // Only a root this session holds is released: a refused open must not free or
+  // remove the root of the session that owns it. A session that never got a
+  // conversation, or that never persists one, has nothing to resume.
+  private async releaseStateRoot(): Promise<void> {
+    if (this.heldRoot === null || this.stateRootId === null) return;
+    this.heldRoot = null;
+    if (this.conversationId === null || this.ephemeral) await discardSeatStateRoot(this.options.state, this.stateRootId);
+    else await releaseSeatStateRoot(this.options.state, this.stateRootId);
+  }
+
+  // Copies a conversation retained from the shared store into a private root.
+  // It never falls back to the shared store: agy there would resume every other
+  // live seat's turn. A failure leaves the retained persistence as it was, so a
+  // later open tries again.
+  private async moveToOwnRoot(): Promise<string> {
+    const id = newStateRootId();
+    try {
+      const root = await openSeatStateRoot(this.options.state, id);
+      await copySharedConversation(this.options.state, root, this.conversationId as string);
+      this.stateRootId = id;
+      this.heldRoot = root;
+      this.migrated = true;
+      return root;
+    } catch (error) {
+      await discardSeatStateRoot(this.options.state, id);
+      throw new AntigravityError(
+        `Antigravity could not copy the retained conversation into its own store (${error instanceof Error ? error.message : String(error)}); fix the cause and open it again, or start a new conversation`,
+        "STATE_ROOT_MIGRATION_FAILED",
+      );
     }
   }
 
@@ -211,11 +275,18 @@ export class Session {
     }
     if (this.state.type !== "dormant") return;
     this.reportedDenials.clear();
+    // One hold per session: a driver restart reuses it instead of asking again.
+    if (this.heldRoot === null)
+      this.heldRoot = this.stateRootId === null
+        ? await this.moveToOwnRoot()
+        : await openSeatStateRoot(this.options.state, this.stateRootId);
+    const stateRoot = this.heldRoot;
     const driver = startDriver({
       launch: this.options.launch,
       config: this.config,
       conversationId: this.conversationId,
       mcpAgent: await this.mcpFiles.open(this.config),
+      stateRoot,
       onFrame: (frame) => this.accept(frame),
       onExit: (error) => this.failTurn(error),
     });
@@ -353,7 +424,8 @@ export class Session {
 
   private persistence(): ProviderPersistence {
     if (this.conversationId === null) throw new AntigravityError("Antigravity has no conversation");
-    return { version: 3, data: { conversationId: this.conversationId, mcpBinding: mcpBinding(this.config, this.mcpNamespace), mcpNamespace: this.mcpNamespace } };
+    if (this.stateRootId === null) throw new AntigravityError("Antigravity has no state root");
+    return { version: 4, data: { conversationId: this.conversationId, mcpBinding: mcpBinding(this.config, this.mcpNamespace), mcpNamespace: this.mcpNamespace, stateRootId: this.stateRootId } };
   }
 
   private publishConfig(): void {

@@ -8,6 +8,7 @@ import type {
   ProviderStatus,
 } from "@getpaseo/plugin/server/provider";
 import { probe } from "./process.ts";
+import { withProbeRoot, type StateRootConfig } from "./state-root.ts";
 import { AntigravityError } from "./wire.ts";
 
 const modes: readonly ProviderMode[] = [
@@ -22,29 +23,57 @@ const modes: readonly ProviderMode[] = [
   },
 ];
 
-export async function getCatalog(launch: ProviderLaunch, cwd?: string): Promise<ProviderCatalog> {
-  const version = (await probe({ launch, args: ["--version"] })).trim();
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-  if (!match) throw new AntigravityError("Could not read the Antigravity version; use agy 1.4.4 or later", "UNSUPPORTED_VERSION");
-  const [, major, minor, patch] = match.map(Number);
-  if (!(major > 1 || (major === 1 && (minor > 4 || (minor === 4 && patch >= 4))))) {
-    throw new AntigravityError(`Antigravity ${version} is unsupported; use agy 1.4.4 or later`, "UNSUPPORTED_VERSION");
-  }
-  const output = await probe({ launch, args: ["models"], cwd });
-  const models: ProviderModel[] = [];
-  for (const line of output.trim().split(/\r?\n/)) {
-    const [id, label, ...extra] = line.split("\t");
-    if (!id || !label || extra.length > 0)
-      throw new AntigravityError("Invalid `agy models` output", "INVALID_CATALOG");
-    if (models.some((model) => model.id === id))
-      throw new AntigravityError(`Duplicate Antigravity model: ${id}`, "INVALID_CATALOG");
-    models.push({ id, label });
-  }
-  return { models, modes, thinkingOptions: [], defaultMode: "full-access" };
+// The first agy release verified to honour --gemini_dir and to reject an unknown --conversation id.
+export const ANTIGRAVITY_MIN_VERSION = [1, 5, 20] as const;
+const MIN_VERSION_TEXT = ANTIGRAVITY_MIN_VERSION.join(".");
+export const ANTIGRAVITY_VERSION_REQUIREMENT = `Antigravity (agy) >=${MIN_VERSION_TEXT}`;
+
+const ANTIGRAVITY_VERSION_RE = /^(?:(?:antigravity|agy)\s+)?v?(\d+)\.(\d+)\.(\d+)(-[\w.-]+)?(?:\+[\w.-]+)?$/i;
+
+function parseAntigravityVersion(output: string): { parts: [number, number, number]; prerelease: string | undefined } | null {
+  const match = ANTIGRAVITY_VERSION_RE.exec(output.trim());
+  if (!match) return null;
+  return {
+    parts: [Number(match[1]), Number(match[2]), Number(match[3])],
+    prerelease: match[4],
+  };
 }
 
-export async function getStatus(launch: ProviderLaunch): Promise<ProviderStatus> {
-  try { await getCatalog(launch); return { available: true }; }
+function isSupportedAntigravityVersion(parsed: { parts: [number, number, number]; prerelease: string | undefined }): boolean {
+  const differing = parsed.parts.findIndex((part, index) => part !== ANTIGRAVITY_MIN_VERSION[index]);
+  if (differing === -1) return parsed.prerelease === undefined;
+  return parsed.parts[differing] > ANTIGRAVITY_MIN_VERSION[differing];
+}
+
+export function supportsAntigravityVersion(output: string): boolean {
+  const parsed = parseAntigravityVersion(output);
+  return parsed !== null && isSupportedAntigravityVersion(parsed);
+}
+
+export async function getCatalog(launch: ProviderLaunch, state: StateRootConfig, cwd?: string): Promise<ProviderCatalog> {
+  return withProbeRoot(state, async (stateRoot) => {
+    const version = (await probe({ launch, args: ["--version"], stateRoot })).trim();
+    const parsed = parseAntigravityVersion(version);
+    if (!parsed) throw new AntigravityError(`Could not read the Antigravity version; use agy ${MIN_VERSION_TEXT} or later`, "UNSUPPORTED_VERSION");
+    if (!isSupportedAntigravityVersion(parsed)) {
+      throw new AntigravityError(`Antigravity ${version} is unsupported; use agy ${MIN_VERSION_TEXT} or later`, "UNSUPPORTED_VERSION");
+    }
+    const output = await probe({ launch, args: ["models"], cwd, stateRoot });
+    const models: ProviderModel[] = [];
+    for (const line of output.trim().split(/\r?\n/)) {
+      const [id, label, ...extra] = line.split("\t");
+      if (!id || !label || extra.length > 0)
+        throw new AntigravityError("Invalid `agy models` output", "INVALID_CATALOG");
+      if (models.some((model) => model.id === id))
+        throw new AntigravityError(`Duplicate Antigravity model: ${id}`, "INVALID_CATALOG");
+      models.push({ id, label });
+    }
+    return { models, modes, thinkingOptions: [], defaultMode: "full-access" };
+  });
+}
+
+export async function getStatus(launch: ProviderLaunch, state: StateRootConfig): Promise<ProviderStatus> {
+  try { await getCatalog(launch, state); return { available: true }; }
   catch (error) {
     if (!(error instanceof AntigravityError)) throw error;
     return { available: false, diagnostic: error.message };

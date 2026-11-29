@@ -15,7 +15,8 @@ import { supportsNodeVersion, SUPPORTED_NODE_RANGE } from "../shared/runtime/nod
 
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import { access, realpath, stat } from "node:fs/promises";
+import { access, chmod, mkdtemp, realpath, rm, stat } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { delimiter, isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 import { OperationConflict } from "../shared/contracts.ts";
 import type {
@@ -28,6 +29,8 @@ import type {
 } from "../shared/contracts.ts";
 
 import { FAMILY_IDS, FAMILY_EXECUTABLE } from "../shared/runtime/families.ts";
+import { ANTIGRAVITY_VERSION_REQUIREMENT, supportsAntigravityVersion } from "./antigravity/internal/catalog.ts";
+import { withProbeRoot, type StateRootConfig } from "./antigravity/internal/state-root.ts";
 import { supportsOpenCodeVersion, OPENCODE_VERSION_REQUIREMENT } from "../shared/runtime/opencode-version.mjs";
 
 // The family set derives from the shared registry (families.ts) — the export
@@ -79,6 +82,8 @@ export interface ExecutableResolverDeps {
   platform?: string;
   env?: NodeJS.ProcessEnv;
   run?: ProbeRunner;
+  /** Where agy's throwaway probe root lives; defaults to the served daemon home. */
+  stateRoot?: StateRootConfig;
 }
 
 const defaultRun: ProbeRunner = (file, args, options) =>
@@ -160,6 +165,7 @@ interface Ctx {
   run: ProbeRunner;
   forbidden: string[];
   cleanEnv: Record<string, string>;
+  stateRoot: StateRootConfig | undefined;
 }
 
 function rejectCandidate(real: string, ctx: Ctx): string | null {
@@ -295,12 +301,31 @@ async function vendorCurrentHandle(real: string): Promise<string | null> {
   return null;
 }
 
-async function probeBinary(tracked: string, ctx: Ctx): Promise<BinaryResolution> {
-  const result = await ctx.run(tracked, ["--version"], {
+async function withDefaultProbeRoot<T>(env: NodeJS.ProcessEnv, run: (root: string) => Promise<T>): Promise<T> {
+  const base = await mkdtemp(join(tmpdir(), "paseo-slp-agy-probe-"));
+  const sharedHome = join(env["HOME"] || homedir(), ".gemini");
+  try {
+    await chmod(base, 0o700);
+    return await withProbeRoot({ base, sharedHome }, run);
+  } finally {
+    await rm(base, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+async function probeBinary(tracked: string, ctx: Ctx, family?: FamilyName): Promise<BinaryResolution> {
+  const run = (args: string[]) => ctx.run(tracked, args, {
     env: ctx.cleanEnv,
     timeoutMs: PROBE_TIMEOUT_MS,
     maxBuffer: PROBE_MAX_BUFFER,
   });
+  // A plugin-started agy never touches the shared store: a full agy start
+  // resumes the conversations it finds there, so even this probe gets a root
+  // that exists only for it.
+  const result = family === "antigravity"
+    ? await (ctx.stateRoot
+      ? withProbeRoot(ctx.stateRoot, root => run([`--gemini_dir=${root}`, "--version"]))
+      : withDefaultProbeRoot(ctx.env, root => run([`--gemini_dir=${root}`, "--version"])))
+    : await run(["--version"]);
   if (result.code !== 0) {
     throw new Error(
       `--version probe failed (${result.error ?? `exit ${String(result.code)}`})`,
@@ -340,9 +365,12 @@ async function checkBinary(
   // Preserve a validated stable alias. All registered providers may update the
   // target of their PATH symlink; realpath would freeze an old release.
   const tracked = path === real && followVendorCurrent ? (await vendorCurrentHandle(real)) ?? real : path;
-  const result = await probeBinary(tracked, ctx);
+  const result = await probeBinary(tracked, ctx, family);
   if (family === "opencode" && result.available && !supportsOpenCodeVersion(result.version)) {
     throw new Error(`requires ${OPENCODE_VERSION_REQUIREMENT}; observed ${result.version}`);
+  }
+  if (family === "antigravity" && result.available && !supportsAntigravityVersion(result.version)) {
+    throw new Error(`requires ${ANTIGRAVITY_VERSION_REQUIREMENT}; observed ${result.version}`);
   }
   return result;
 }
@@ -408,6 +436,7 @@ export function createExecutableResolver(deps: ExecutableResolverDeps = {}): Exe
         run: deps.run ?? defaultRun,
         forbidden: await forbiddenPrefixes(request),
         cleanEnv: probeEnv(env),
+        stateRoot: deps.stateRoot,
       };
       const node = await resolveNode(request, ctx);
       const binaries = {} as Record<FamilyName, BinaryResolution>;
