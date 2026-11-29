@@ -396,6 +396,7 @@ test('seat state roots are idempotent, validate ids and tolerate a missing share
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const state = { base: join(dir, 'base'), sharedHome: join(dir, 'does-not-exist') };
   const id = 'a1b2c3d4e5f60718';
+  t.after(() => releaseSeatStateRoot(state, id));
   const path = await openSeatStateRoot(state, id);
   assert.equal(path, join(state.base, id));
   assert.equal(statSync(path).mode & 0o777, 0o700);
@@ -595,17 +596,20 @@ test('the sweep measures idleness from the newest file under antigravity-cli, no
 
 test('the sweep keeps a root that a session opens while the sweep is measuring it', async t => {
   const f = fakeAgy(t);
-  const { openSeatStateRoot, sweepStateRoots } = await import('../plugin/server/antigravity/internal/state-root.ts');
+  const { openSeatStateRoot, releaseSeatStateRoot, sweepStateRoots } = await import('../plugin/server/antigravity/internal/state-root.ts');
   const id = 'dddddddddddddddd', root = join(f.state.base, id);
+  t.after(() => releaseSeatStateRoot(f.state, id));
   mkdirSync(join(root, 'antigravity-cli', 'conversations'), { recursive: true });
-  mkdirSync(join(root, 'antigravity-cli', 'brain', 'c1'), { recursive: true });
   writeFileSync(join(root, 'antigravity-cli', 'conversations', 'resumable.db'), 'db');
-  for (let i = 0; i < 2000; i++) writeFileSync(join(root, 'antigravity-cli', 'brain', 'c1', `step-${i}.md`), 'x'); // a long walk
   ageTree(root, 90);
-  const sweeping = sweepStateRoots(f.state);
-  await new Promise(resolve => setTimeout(resolve, 5)); // the sweep has read the root and is inside its walk
-  const opening = openSeatStateRoot(f.state, id);
-  const [result] = await Promise.all([sweeping, opening]);
+  let opening;
+  const result = await sweepStateRoots(f.state, {
+    onMeasured(measuredRoot) {
+      if (measuredRoot === root) opening = openSeatStateRoot(f.state, id);
+    },
+  });
+  assert.ok(opening, 'sweep measured the idle root before checking its hold again');
+  await opening;
   assert.deepEqual(result.removed, []);
   assert.equal(existsSync(join(root, 'antigravity-cli', 'conversations', 'resumable.db')), true, 'the conversation survives the open');
 });
@@ -614,6 +618,7 @@ test('a root is held from the moment its open starts', async t => {
   const f = fakeAgy(t);
   const { openSeatStateRoot, releaseSeatStateRoot } = await import('../plugin/server/antigravity/internal/state-root.ts');
   const id = 'eeeeeeeeeeeeeeee';
+  t.after(() => releaseSeatStateRoot(f.state, id));
   const first = openSeatStateRoot(f.state, id);
   const second = openSeatStateRoot(f.state, id); // before the first has awaited anything
   await assert.rejects(second, /already in use/);
@@ -761,4 +766,68 @@ test('a close whose temporary cleanup fails still releases the seat root for the
   await exchange(connection, { type: 'session.close', requestId: 'close', sessionId: 'one' }, () => false).catch(() => undefined);
   McpFiles.prototype.close = close;
   await exchange(connection, { type: 'session.open', requestId: 'two', sessionId: 'two', config, persistence: first.persistence }, e => e.type === 'session.opened');
+});
+
+test('default executable probe uses a temporary root, respects env.HOME, and never mutates daemon home', async t => {
+  const f = fakeAgy(t);
+  const bin = join(f.cwd, 'bin'); mkdirSync(bin);
+  writeFileSync(join(bin, 'agy'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const fakeHome = join(f.cwd, 'user-home');
+  mkdirSync(join(fakeHome, '.gemini', 'config'), { recursive: true });
+  writeFileSync(join(fakeHome, '.gemini', 'config', 'mcp_config.json'), '{"from":"env-home"}');
+  const daemonHome = join(f.cwd, 'daemon-home');
+  const stableRoot = join(daemonHome, 'slp-runtime');
+  let seenRoot = null, linkedMcp = null;
+  const run = async (_file, args) => {
+    if (args[0] === '-e') return { code: 0, stderr: '', stdout: JSON.stringify({ node: process.versions.node, electron: null, execPath: process.execPath }) };
+    const flag = args.find(arg => arg.startsWith('--gemini_dir='));
+    seenRoot = flag.slice('--gemini_dir='.length);
+    linkedMcp = readlinkSync(join(seenRoot, 'config', 'mcp_config.json'));
+    return { code: 0, stderr: '', stdout: '1.5.20\n' };
+  };
+  const resolver = createExecutableResolver({ env: { PATH: bin, HOME: fakeHome }, run });
+  const { binaries } = await resolver.resolve({ daemonHome, stableRoot, nodePath: process.execPath });
+  assert.equal(binaries.antigravity.available, true);
+  assert.ok(seenRoot && seenRoot.startsWith(tmpdir()), 'default probe root is allocated under os.tmpdir()');
+  assert.equal(linkedMcp, join(fakeHome, '.gemini', 'config', 'mcp_config.json'), 'default probe links from deps.env.HOME');
+  assert.equal(existsSync(seenRoot), false, 'temporary probe root is removed');
+  assert.equal(existsSync(join(stableRoot, 'state', 'antigravity')), false, 'default probe never mutates slp-runtime/state');
+});
+
+test('executable resolver rejects agy older than 1.5.20 on PATH and when explicitly pinned', async t => {
+  const f = fakeAgy(t);
+  const bin = join(f.cwd, 'bin'); mkdirSync(bin);
+  const agyPath = join(bin, 'agy');
+  writeFileSync(agyPath, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const makeRun = version => async (_file, args) => ({
+    code: 0, stderr: '',
+    stdout: args[0] === '-e' ? JSON.stringify({ node: process.versions.node, electron: null, execPath: process.execPath }) : `${version}\n`,
+  });
+  const req = { daemonHome: join(f.cwd, 'home'), stableRoot: join(f.cwd, 'stable'), nodePath: process.execPath };
+  const oldResolver = createExecutableResolver({ env: { PATH: bin }, run: makeRun('1.5.19'), stateRoot: f.state });
+  assert.deepEqual((await oldResolver.resolve(req)).binaries.antigravity, { available: false, path: null, version: null });
+  await assert.rejects(
+    oldResolver.resolve({ ...req, binaries: { antigravity: agyPath } }),
+    error => error.code === 'EXECUTABLE_UNAVAILABLE' && />=1\.5\.20/.test(error.message),
+  );
+  const okResolver = createExecutableResolver({ env: { PATH: bin }, run: makeRun('antigravity 2.0.24'), stateRoot: f.state });
+  assert.equal((await okResolver.resolve(req)).binaries.antigravity.available, true);
+});
+
+test('state-root open, probe and sweep refuse symlinked slp-runtime/state ancestors', async t => {
+  const f = fakeAgy(t);
+  const { openSeatStateRoot, sweepStateRoots, withProbeRoot } = await import('../plugin/server/antigravity/internal/state-root.ts');
+  const outside = join(f.cwd, 'outside');
+  const victim = join(outside, '1111111111111111');
+  mkdirSync(victim, { recursive: true });
+  ageTree(victim, 90);
+  const anchor = join(f.cwd, 'daemon-home');
+  mkdirSync(join(anchor, 'slp-runtime', 'state'), { recursive: true });
+  symlinkSync(outside, join(anchor, 'slp-runtime', 'state', 'antigravity'));
+  const state = { base: join(anchor, 'slp-runtime', 'state', 'antigravity'), sharedHome: f.sharedHome, anchor };
+  await assert.rejects(openSeatStateRoot(state, 'a1b2c3d4e5f60718'), { code: 'INVALID_STATE_ROOT' });
+  await assert.rejects(withProbeRoot(state, async () => 'ok'), { code: 'INVALID_STATE_ROOT' });
+  await assert.rejects(sweepStateRoots(state), { code: 'INVALID_STATE_ROOT' });
+  assert.equal(existsSync(victim), true, 'sweep never deletes entries through a symlinked state base');
+  assert.equal(existsSync(join(outside, 'a1b2c3d4e5f60718')), false, 'open never populates through a symlinked state base');
 });

@@ -1,8 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { chmod, constants, copyFile, cp, lstat, mkdir, mkdtemp, readdir, rm, symlink, utimes } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { chmod, constants, copyFile, cp, lstat, mkdir, mkdtemp, readdir, realpath, rm, symlink, utimes } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { detectDaemonHome } from "../../daemon-home.ts";
+import { inspectDirectoryChain } from "../../publication-files.ts";
 import { AntigravityError } from "./wire.ts";
 
 /**
@@ -16,13 +18,85 @@ export interface StateRootConfig {
   base: string;
   /** The user's own agy home; its read-only inputs are linked into each root. */
   sharedHome: string;
+  /** Optional trusted parent directory; every path component below it through `base` must be a real directory, never a symlink. */
+  anchor?: string;
 }
 
 export function defaultStateRootConfig(): StateRootConfig {
+  const rawHome = detectDaemonHome().daemonHome;
+  let daemonHome = rawHome;
+  try {
+    daemonHome = realpathSync(rawHome);
+  } catch {
+    // Home may not exist yet; open/sweep will canonicalize or fail closed.
+  }
   return {
-    base: join(detectDaemonHome().daemonHome, "slp-runtime", "state", "antigravity"),
+    base: join(daemonHome, "slp-runtime", "state", "antigravity"),
     sharedHome: join(homedir(), ".gemini"),
+    anchor: daemonHome,
   };
+}
+
+function baseDirectoryChain(state: StateRootConfig, canonicalAnchor?: string): string[] {
+  if (state.anchor === undefined) return [state.base];
+  const rel = relative(state.anchor, state.base);
+  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
+    throw new AntigravityError("Antigravity state root base escapes its anchor", "INVALID_STATE_ROOT");
+  }
+  const levels: string[] = [];
+  let current = canonicalAnchor ?? state.anchor;
+  for (const segment of rel.split(sep)) {
+    if (!segment) continue;
+    current = join(current, segment);
+    levels.push(current);
+  }
+  return levels;
+}
+
+async function ensureBaseDirectory(state: StateRootConfig): Promise<string> {
+  if (state.anchor !== undefined) {
+    const anchor = await realpath(state.anchor);
+    const anchorStat = await lstat(anchor);
+    if (!anchorStat.isDirectory() || anchorStat.isSymbolicLink()) {
+      throw new AntigravityError("Antigravity state root anchor is not a real directory", "INVALID_STATE_ROOT");
+    }
+    const levels = baseDirectoryChain(state, anchor);
+    for (const dir of levels) {
+      await mkdir(dir, { mode: 0o700 }).catch(ignoreCode("EEXIST", undefined));
+      const info = await lstat(dir);
+      if (!info.isDirectory() || info.isSymbolicLink()) {
+        throw new AntigravityError("Antigravity state root base is not a real directory", "INVALID_STATE_ROOT");
+      }
+    }
+    return levels[levels.length - 1];
+  }
+  await mkdir(state.base, { recursive: true, mode: 0o700 });
+  const info = await lstat(state.base);
+  if (!info.isDirectory() || info.isSymbolicLink()) {
+    throw new AntigravityError("Antigravity state root base is not a real directory", "INVALID_STATE_ROOT");
+  }
+  return state.base;
+}
+
+async function inspectBaseDirectory(state: StateRootConfig): Promise<string | null> {
+  let levels: string[];
+  if (state.anchor !== undefined) {
+    const anchor = await realpath(state.anchor).catch(ignoreCode("ENOENT", null));
+    if (anchor === null) return null;
+    const anchorStat = await lstat(anchor);
+    if (!anchorStat.isDirectory() || anchorStat.isSymbolicLink()) {
+      throw new AntigravityError("Antigravity state root anchor is not a real directory", "INVALID_STATE_ROOT");
+    }
+    levels = baseDirectoryChain(state, anchor);
+  } else {
+    levels = [state.base];
+  }
+  const issue = await inspectDirectoryChain(levels);
+  if (issue?.kind === "missing") return null;
+  if (issue?.kind === "unsafe") {
+    throw new AntigravityError("Antigravity state root base is not a real directory", "INVALID_STATE_ROOT");
+  }
+  return levels[levels.length - 1];
 }
 
 const ID = /^[a-f0-9]{16}$/;
@@ -95,16 +169,18 @@ export async function openSeatStateRoot(state: StateRootConfig, id: string): Pro
   if (heldRoots.has(root)) throw new AntigravityError("Antigravity state root is already in use by another session", "STATE_ROOT_IN_USE");
   heldRoots.add(root);
   try {
-    await building(async () => {
-      await mkdir(state.base, { recursive: true, mode: 0o700 });
-      await mkdir(root, { mode: 0o700 }).catch(ignoreCode("EEXIST", undefined));
-      const stat = await lstat(root);
+    const verifiedRoot = await building(async () => {
+      const base = await ensureBaseDirectory(state);
+      const target = join(base, id);
+      await mkdir(target, { mode: 0o700 }).catch(ignoreCode("EEXIST", undefined));
+      const stat = await lstat(target);
       if (!stat.isDirectory() || stat.isSymbolicLink())
         throw new AntigravityError("Antigravity state root is not a real directory", "INVALID_STATE_ROOT");
-      await populate(root, state.sharedHome);
-      await touch(root);
+      await populate(target, state.sharedHome);
+      await touch(target);
+      return target;
     });
-    return root;
+    return verifiedRoot;
   } catch (error) {
     heldRoots.delete(root);
     throw error;
@@ -194,20 +270,28 @@ export interface SweepResult {
  * conversation will not resume. One root that cannot be removed is reported and
  * does not stop the others.
  */
-export async function sweepStateRoots(state: StateRootConfig, options: { now?: number } = {}): Promise<SweepResult> {
+export async function sweepStateRoots(
+  state: StateRootConfig,
+  options: { now?: number; onMeasured?: (root: string) => void | Promise<void> } = {},
+): Promise<SweepResult> {
   const now = options.now ?? Date.now();
   const result: SweepResult = { removed: [], failed: [] };
-  const names = await readdir(state.base).catch(ignoreCode("ENOENT", [] as string[]));
+  const base = await inspectBaseDirectory(state);
+  if (base === null) return result;
+  const names = await readdir(base).catch(ignoreCode("ENOENT", [] as string[]));
   for (const name of names.sort()) {
-    const root = join(state.base, name);
+    const root = join(base, name);
+    const rawRoot = join(state.base, name);
+    const isHeld = () => heldRoots.has(root) || heldRoots.has(rawRoot);
     const probe = name.startsWith("probe-");
     if (!probe && !ID.test(name)) continue;
-    if (!probe && heldRoots.has(root)) continue;
+    if (!probe && isHeld()) continue;
     try {
       const activity = probe ? (await lstat(root)).mtimeMs : await lastActivity(root, now);
       if (now - activity <= (probe ? STALE_PROBE_MS : IDLE_ROOT_MS)) continue;
+      if (options.onMeasured) await options.onMeasured(root);
       // A session may have started opening this root while the activity was measured.
-      if (!probe && heldRoots.has(root)) continue;
+      if (!probe && isHeld()) continue;
       if (!probe) heldRoots.add(root);
       try {
         await rm(root, { recursive: true, force: true });
@@ -236,8 +320,8 @@ async function building<T>(work: () => Promise<T>): Promise<T> {
 /** Run a catalog or status probe in a store that exists only for the call. */
 export async function withProbeRoot<T>(state: StateRootConfig, run: (root: string) => Promise<T>): Promise<T> {
   const root = await building(async () => {
-    await mkdir(state.base, { recursive: true, mode: 0o700 });
-    return mkdtemp(join(state.base, "probe-"));
+    const base = await ensureBaseDirectory(state);
+    return mkdtemp(join(base, "probe-"));
   });
   try {
     await building(() => populate(root, state.sharedHome));

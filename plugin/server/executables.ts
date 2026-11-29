@@ -15,7 +15,8 @@ import { supportsNodeVersion, SUPPORTED_NODE_RANGE } from "../shared/runtime/nod
 
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import { access, realpath, stat } from "node:fs/promises";
+import { access, chmod, mkdtemp, realpath, rm, stat } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { delimiter, isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 import { OperationConflict } from "../shared/contracts.ts";
 import type {
@@ -28,7 +29,7 @@ import type {
 } from "../shared/contracts.ts";
 
 import { FAMILY_IDS, FAMILY_EXECUTABLE } from "../shared/runtime/families.ts";
-import { defaultStateRootConfig, withProbeRoot, type StateRootConfig } from "./antigravity/internal/state-root.ts";
+import { withProbeRoot, type StateRootConfig } from "./antigravity/internal/state-root.ts";
 import { supportsOpenCodeVersion, OPENCODE_VERSION_REQUIREMENT } from "../shared/runtime/opencode-version.mjs";
 
 // The family set derives from the shared registry (families.ts) — the export
@@ -299,6 +300,28 @@ async function vendorCurrentHandle(real: string): Promise<string | null> {
   return null;
 }
 
+const ANTIGRAVITY_MIN_VERSION = [1, 5, 20] as const;
+const ANTIGRAVITY_VERSION_REQUIREMENT = `Antigravity (agy) >=${ANTIGRAVITY_MIN_VERSION.join(".")}`;
+
+function supportsAntigravityVersion(output: string): boolean {
+  const match = /^(?:(?:antigravity|agy)\s+)?v?(\d+)\.(\d+)\.(\d+)(?:[-+][\w.-]+)?$/i.exec(output.trim());
+  if (!match) return false;
+  const found = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const differing = found.findIndex((part, index) => part !== ANTIGRAVITY_MIN_VERSION[index]);
+  return differing === -1 || found[differing] > ANTIGRAVITY_MIN_VERSION[differing];
+}
+
+async function withDefaultProbeRoot<T>(env: NodeJS.ProcessEnv, run: (root: string) => Promise<T>): Promise<T> {
+  const base = await mkdtemp(join(tmpdir(), "paseo-slp-agy-probe-"));
+  const sharedHome = join(env["HOME"] || homedir(), ".gemini");
+  try {
+    await chmod(base, 0o700);
+    return await withProbeRoot({ base, sharedHome }, run);
+  } finally {
+    await rm(base, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
 async function probeBinary(tracked: string, ctx: Ctx, family?: FamilyName): Promise<BinaryResolution> {
   const run = (args: string[]) => ctx.run(tracked, args, {
     env: ctx.cleanEnv,
@@ -309,7 +332,9 @@ async function probeBinary(tracked: string, ctx: Ctx, family?: FamilyName): Prom
   // resumes the conversations it finds there, so even this probe gets a root
   // that exists only for it.
   const result = family === "antigravity"
-    ? await withProbeRoot(ctx.stateRoot ?? defaultStateRootConfig(), root => run([`--gemini_dir=${root}`, "--version"]))
+    ? await (ctx.stateRoot
+      ? withProbeRoot(ctx.stateRoot, root => run([`--gemini_dir=${root}`, "--version"]))
+      : withDefaultProbeRoot(ctx.env, root => run([`--gemini_dir=${root}`, "--version"])))
     : await run(["--version"]);
   if (result.code !== 0) {
     throw new Error(
@@ -353,6 +378,9 @@ async function checkBinary(
   const result = await probeBinary(tracked, ctx, family);
   if (family === "opencode" && result.available && !supportsOpenCodeVersion(result.version)) {
     throw new Error(`requires ${OPENCODE_VERSION_REQUIREMENT}; observed ${result.version}`);
+  }
+  if (family === "antigravity" && result.available && !supportsAntigravityVersion(result.version)) {
+    throw new Error(`requires ${ANTIGRAVITY_VERSION_REQUIREMENT}; observed ${result.version}`);
   }
   return result;
 }
