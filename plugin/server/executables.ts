@@ -29,6 +29,7 @@ import type {
 } from "../shared/contracts.ts";
 
 import { FAMILY_IDS, FAMILY_EXECUTABLE } from "../shared/runtime/families.ts";
+import { ANTIGRAVITY_VERSION_REQUIREMENT, supportsAntigravityVersion } from "./antigravity/internal/catalog.ts";
 import { withProbeRoot, type StateRootConfig } from "./antigravity/internal/state-root.ts";
 import { supportsOpenCodeVersion, OPENCODE_VERSION_REQUIREMENT } from "../shared/runtime/opencode-version.mjs";
 
@@ -298,17 +299,6 @@ async function vendorCurrentHandle(real: string): Promise<string | null> {
     }
   }
   return null;
-}
-
-const ANTIGRAVITY_MIN_VERSION = [1, 5, 20] as const;
-const ANTIGRAVITY_VERSION_REQUIREMENT = `Antigravity (agy) >=${ANTIGRAVITY_MIN_VERSION.join(".")}`;
-
-function supportsAntigravityVersion(output: string): boolean {
-  const match = /^(?:(?:antigravity|agy)\s+)?v?(\d+)\.(\d+)\.(\d+)(?:[-+][\w.-]+)?$/i.exec(output.trim());
-  if (!match) return false;
-  const found = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const differing = found.findIndex((part, index) => part !== ANTIGRAVITY_MIN_VERSION[index]);
-  return differing === -1 || found[differing] > ANTIGRAVITY_MIN_VERSION[differing];
 }
 
 async function withDefaultProbeRoot<T>(env: NodeJS.ProcessEnv, run: (root: string) => Promise<T>): Promise<T> {

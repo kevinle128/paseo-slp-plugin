@@ -812,11 +812,32 @@ test('executable resolver rejects agy older than 1.5.20 on PATH and when explici
   );
   const okResolver = createExecutableResolver({ env: { PATH: bin }, run: makeRun('antigravity 2.0.24'), stateRoot: f.state });
   assert.equal((await okResolver.resolve(req)).binaries.antigravity.available, true);
+  for (const prerelease of ['1.5.20-alpha.1', '1.5.20-rc.1', '1.5.20-rc.1+build.1']) {
+    const preResolver = createExecutableResolver({ env: { PATH: bin }, run: makeRun(prerelease), stateRoot: f.state });
+    assert.deepEqual((await preResolver.resolve(req)).binaries.antigravity, { available: false, path: null, version: null });
+  }
+  for (const accepted of ['1.5.20+build.1', '2.0.0-rc.1+build.1', 'agy 1.5.20', 'v1.5.20']) {
+    const goodResolver = createExecutableResolver({ env: { PATH: bin }, run: makeRun(accepted), stateRoot: f.state });
+    assert.equal((await goodResolver.resolve(req)).binaries.antigravity.available, true);
+  }
+});
+
+test('catalog admission shares the same SemVer and prefix rules as activation', async t => {
+  for (const accepted of ['antigravity 2.0.24', '2.0.0-rc.1+build.1', '1.5.20+build.1']) {
+    const f = fakeAgy(t, accepted);
+    const { registration } = await connect(t, f);
+    assert.equal((await registration.status({ launch: f.launch })).available, true, `${accepted} passes catalog admission`);
+  }
+  const fPre = fakeAgy(t, '1.5.20-rc.1');
+  const { registration } = await connect(t, fPre);
+  const status = await registration.status({ launch: fPre.launch });
+  assert.equal(status.available, false);
+  assert.match(status.diagnostic, /1\.5\.20/);
 });
 
 test('state-root open, probe and sweep refuse symlinked slp-runtime/state ancestors', async t => {
   const f = fakeAgy(t);
-  const { openSeatStateRoot, sweepStateRoots, withProbeRoot } = await import('../plugin/server/antigravity/internal/state-root.ts');
+  const { discardSeatStateRoot, openSeatStateRoot, sweepStateRoots, withProbeRoot } = await import('../plugin/server/antigravity/internal/state-root.ts');
   const outside = join(f.cwd, 'outside');
   const victim = join(outside, '1111111111111111');
   mkdirSync(victim, { recursive: true });
@@ -828,6 +849,33 @@ test('state-root open, probe and sweep refuse symlinked slp-runtime/state ancest
   await assert.rejects(openSeatStateRoot(state, 'a1b2c3d4e5f60718'), { code: 'INVALID_STATE_ROOT' });
   await assert.rejects(withProbeRoot(state, async () => 'ok'), { code: 'INVALID_STATE_ROOT' });
   await assert.rejects(sweepStateRoots(state), { code: 'INVALID_STATE_ROOT' });
-  assert.equal(existsSync(victim), true, 'sweep never deletes entries through a symlinked state base');
+  await discardSeatStateRoot(state, '1111111111111111');
+  assert.equal(existsSync(victim), true, 'sweep and discard never delete entries through a symlinked state base');
   assert.equal(existsSync(join(outside, 'a1b2c3d4e5f60718')), false, 'open never populates through a symlinked state base');
+});
+
+test('canonicalized seat root holds prevent split-brain opens and sweeps across symlinked anchors', async t => {
+  const f = fakeAgy(t);
+  const { openSeatStateRoot, releaseSeatStateRoot, sweepStateRoots } = await import('../plugin/server/antigravity/internal/state-root.ts');
+  const realAnchor = join(f.cwd, 'real-home');
+  const linkAnchor = join(f.cwd, 'link-home');
+  mkdirSync(realAnchor, { recursive: true });
+  symlinkSync(realAnchor, linkAnchor);
+  const stateLink = { base: join(linkAnchor, 'slp-runtime', 'state', 'antigravity'), sharedHome: f.sharedHome, anchor: linkAnchor };
+  const stateReal = { base: join(realAnchor, 'slp-runtime', 'state', 'antigravity'), sharedHome: f.sharedHome, anchor: realAnchor };
+  const id = 'abababababababab';
+  t.after(() => releaseSeatStateRoot(stateLink, id));
+  const opened = await openSeatStateRoot(stateLink, id);
+  await assert.rejects(openSeatStateRoot(stateReal, id), { code: 'STATE_ROOT_IN_USE' });
+  ageTree(opened, 90);
+  const swept = await sweepStateRoots(stateReal);
+  assert.deepEqual(swept.removed, [], 'canonical sweep respects hold acquired through symlinked anchor');
+  assert.equal(existsSync(opened), true);
+  await releaseSeatStateRoot(stateLink, id);
+  // Reverse direction: held via canonical config, second open via symlinked config must fail without dropping canonical hold.
+  await openSeatStateRoot(stateReal, id);
+  t.after(() => releaseSeatStateRoot(stateReal, id));
+  await assert.rejects(openSeatStateRoot(stateLink, id), { code: 'STATE_ROOT_IN_USE' });
+  await assert.rejects(openSeatStateRoot(stateReal, id), { code: 'STATE_ROOT_IN_USE' });
+  await releaseSeatStateRoot(stateReal, id);
 });

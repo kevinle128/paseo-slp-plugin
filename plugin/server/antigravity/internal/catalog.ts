@@ -24,17 +24,38 @@ const modes: readonly ProviderMode[] = [
 ];
 
 // The first agy release verified to honour --gemini_dir and to reject an unknown --conversation id.
-const MIN_VERSION = [1, 5, 20] as const;
-const MIN_VERSION_TEXT = MIN_VERSION.join(".");
+export const ANTIGRAVITY_MIN_VERSION = [1, 5, 20] as const;
+const MIN_VERSION_TEXT = ANTIGRAVITY_MIN_VERSION.join(".");
+export const ANTIGRAVITY_VERSION_REQUIREMENT = `Antigravity (agy) >=${MIN_VERSION_TEXT}`;
+
+const ANTIGRAVITY_VERSION_RE = /^(?:(?:antigravity|agy)\s+)?v?(\d+)\.(\d+)\.(\d+)(-[\w.-]+)?(?:\+[\w.-]+)?$/i;
+
+function parseAntigravityVersion(output: string): { parts: [number, number, number]; prerelease: string | undefined } | null {
+  const match = ANTIGRAVITY_VERSION_RE.exec(output.trim());
+  if (!match) return null;
+  return {
+    parts: [Number(match[1]), Number(match[2]), Number(match[3])],
+    prerelease: match[4],
+  };
+}
+
+function isSupportedAntigravityVersion(parsed: { parts: [number, number, number]; prerelease: string | undefined }): boolean {
+  const differing = parsed.parts.findIndex((part, index) => part !== ANTIGRAVITY_MIN_VERSION[index]);
+  if (differing === -1) return parsed.prerelease === undefined;
+  return parsed.parts[differing] > ANTIGRAVITY_MIN_VERSION[differing];
+}
+
+export function supportsAntigravityVersion(output: string): boolean {
+  const parsed = parseAntigravityVersion(output);
+  return parsed !== null && isSupportedAntigravityVersion(parsed);
+}
 
 export async function getCatalog(launch: ProviderLaunch, state: StateRootConfig, cwd?: string): Promise<ProviderCatalog> {
   return withProbeRoot(state, async (stateRoot) => {
     const version = (await probe({ launch, args: ["--version"], stateRoot })).trim();
-    const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
-    if (!match) throw new AntigravityError(`Could not read the Antigravity version; use agy ${MIN_VERSION_TEXT} or later`, "UNSUPPORTED_VERSION");
-    const found = match.slice(1).map(Number);
-    const differing = found.findIndex((part, index) => part !== MIN_VERSION[index]);
-    if (differing !== -1 && found[differing] < MIN_VERSION[differing]) {
+    const parsed = parseAntigravityVersion(version);
+    if (!parsed) throw new AntigravityError(`Could not read the Antigravity version; use agy ${MIN_VERSION_TEXT} or later`, "UNSUPPORTED_VERSION");
+    if (!isSupportedAntigravityVersion(parsed)) {
       throw new AntigravityError(`Antigravity ${version} is unsupported; use agy ${MIN_VERSION_TEXT} or later`, "UNSUPPORTED_VERSION");
     }
     const output = await probe({ launch, args: ["models"], cwd, stateRoot });

@@ -153,6 +153,23 @@ async function populate(root: string, sharedHome: string): Promise<void> {
 // is removing. A hold is taken before any await, so the sweep's last check before
 // each removal sees an open that has started.
 const heldRoots = new Set<string>();
+const heldCanonical = new Map<string, string>();
+
+function releaseHold(root: string): void {
+  const canonical = heldCanonical.get(root);
+  heldCanonical.delete(root);
+  heldRoots.delete(root);
+  if (canonical !== undefined) {
+    heldRoots.delete(canonical);
+  } else {
+    for (const [raw, target] of heldCanonical) {
+      if (target === root) {
+        heldCanonical.delete(raw);
+        heldRoots.delete(raw);
+      }
+    }
+  }
+}
 
 function touch(root: string): Promise<void> {
   const now = new Date();
@@ -168,10 +185,19 @@ export async function openSeatStateRoot(state: StateRootConfig, id: string): Pro
   const root = join(state.base, id);
   if (heldRoots.has(root)) throw new AntigravityError("Antigravity state root is already in use by another session", "STATE_ROOT_IN_USE");
   heldRoots.add(root);
+  let claimedTarget: string | null = null;
   try {
-    const verifiedRoot = await building(async () => {
+    return await building(async () => {
       const base = await ensureBaseDirectory(state);
       const target = join(base, id);
+      if (target !== root) {
+        if (heldRoots.has(target)) {
+          throw new AntigravityError("Antigravity state root is already in use by another session", "STATE_ROOT_IN_USE");
+        }
+        heldRoots.add(target);
+        claimedTarget = target;
+        heldCanonical.set(root, target);
+      }
       await mkdir(target, { mode: 0o700 }).catch(ignoreCode("EEXIST", undefined));
       const stat = await lstat(target);
       if (!stat.isDirectory() || stat.isSymbolicLink())
@@ -180,8 +206,11 @@ export async function openSeatStateRoot(state: StateRootConfig, id: string): Pro
       await touch(target);
       return target;
     });
-    return verifiedRoot;
   } catch (error) {
+    if (claimedTarget !== null) {
+      heldCanonical.delete(root);
+      heldRoots.delete(claimedTarget);
+    }
     heldRoots.delete(root);
     throw error;
   }
@@ -194,18 +223,18 @@ export async function openSeatStateRoot(state: StateRootConfig, id: string): Pro
  */
 export async function releaseSeatStateRoot(state: StateRootConfig, id: string): Promise<void> {
   if (!ID.test(id)) return;
-  const root = join(state.base, id);
-  heldRoots.delete(root);
-  await touch(root);
+  releaseHold(join(state.base, id));
+  const base = await inspectBaseDirectory(state).catch(() => null);
+  if (base !== null) await touch(join(base, id));
 }
 
 /** Remove a root that never held a conversation, such as a failed first start. */
 export async function discardSeatStateRoot(state: StateRootConfig, id: string): Promise<void> {
   if (!ID.test(id)) return;
-  const root = join(state.base, id);
-  heldRoots.delete(root);
+  releaseHold(join(state.base, id));
   // Best effort: a root that cannot be removed now is swept later and must not hide the caller's error.
-  await rm(root, { recursive: true, force: true }).catch(() => undefined);
+  const base = await inspectBaseDirectory(state).catch(() => null);
+  if (base !== null) await rm(join(base, id), { recursive: true, force: true }).catch(() => undefined);
 }
 
 const CONVERSATION_ID = /^[A-Za-z0-9-]+$/;
