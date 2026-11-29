@@ -2,6 +2,7 @@
 // See LICENSE in this directory; native wire behavior follows that release.
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { spawnProcess } from "@getpaseo/plugin/server";
+import { isAbsolute } from "node:path";
 import { mcpEnvironment } from "./mcp.ts";
 import { signalProcess } from "./signals.ts";
 import { createInterface } from "node:readline";
@@ -20,6 +21,8 @@ interface DriverOptions {
   config: ProviderSessionConfig;
   conversationId: string | null;
   mcpAgent: { directory: string; name: string } | null;
+  /** Private agy store for this process; see state-root.ts. */
+  stateRoot: string;
   onFrame(frame: Frame): void;
   onExit(error: AntigravityError): void;
 }
@@ -35,10 +38,19 @@ export function selection(config: ProviderSessionConfig): string {
   return JSON.stringify([config.model, config.mode]);
 }
 
+// Every agy process must name its own store: without the flag it starts in the
+// shared one and resumes the turns of every other live process.
+function stateRootArg(stateRoot: string): string {
+  if (!stateRoot || !isAbsolute(stateRoot))
+    throw new AntigravityError("Antigravity needs an owned state root before it starts", "STATE_ROOT_REQUIRED");
+  return `--gemini_dir=${stateRoot}`;
+}
+
 function driverArgs(options: DriverOptions): string[] {
   const { config, conversationId } = options;
   const args = [
     ...options.launch.args,
+    stateRootArg(options.stateRoot),
     "--input-format",
     "stream-json",
     "--output-format",
@@ -55,7 +67,8 @@ function driverArgs(options: DriverOptions): string[] {
 }
 
 export function startDriver(options: DriverOptions): Driver {
-  const child = spawnProcess(options.launch.command, driverArgs(options), {
+  const args = driverArgs(options);
+  const child = spawnProcess(options.launch.command, args, {
     cwd: options.config.cwd,
     env: { ...options.launch.env, ...options.config.env, ...mcpEnvironment(options.config) },
     detached: process.platform !== "win32",
@@ -185,11 +198,15 @@ function signalGroup(
 interface ProbeOptions {
   launch: ProviderLaunch;
   args: string[];
+  stateRoot: string;
   cwd?: string;
+  /** Test seams: how long a probe may run, and how long a killed one may take to exit. */
+  timeoutMs?: number;
+  killGraceMs?: number;
 }
 export function probe(options: ProbeOptions): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawnProcess(options.launch.command, [...options.launch.args, ...options.args], {
+    const child = spawnProcess(options.launch.command, [...options.launch.args, stateRootArg(options.stateRoot), ...options.args], {
       env: options.launch.env,
       cwd: options.cwd,
       stdio: "pipe",
@@ -197,13 +214,16 @@ export function probe(options: ProbeOptions): Promise<string> {
     });
     let stdout = "";
     let stderr = "";
+    let timedOut = false;
+    let grace: NodeJS.Timeout | undefined;
+    const timeout = () => reject(new AntigravityError("Antigravity discovery timed out", "PROBE_TIMEOUT"));
+    // Reject only after the child has exited, so the caller never removes the
+    // probe root under a process that is still writing to it.
     const deadline = setTimeout(() => {
-      const termination = Promise.resolve(signalGroup(child, "SIGKILL"));
-      void termination.then(() => {
-        reject(new AntigravityError("Antigravity discovery timed out", "PROBE_TIMEOUT"));
-        return undefined;
-      }, reject);
-    }, 10_000);
+      timedOut = true;
+      void Promise.resolve(signalGroup(child, "SIGKILL")).catch(() => undefined);
+      grace = setTimeout(timeout, options.killGraceMs ?? 2000);
+    }, options.timeoutMs ?? 10_000);
     child.stdout.on("data", (chunk: Buffer) => {
       stdout += chunk.toString();
     });
@@ -212,11 +232,14 @@ export function probe(options: ProbeOptions): Promise<string> {
     });
     child.on("error", (error: Error) => {
       clearTimeout(deadline);
+      clearTimeout(grace);
       reject(new AntigravityError(error.message, "SPAWN_ERROR"));
     });
     child.on("close", (code) => {
       clearTimeout(deadline);
-      if (code === 0) resolve(stdout);
+      clearTimeout(grace);
+      if (timedOut) timeout();
+      else if (code === 0) resolve(stdout);
       else
         reject(
           new AntigravityError(
