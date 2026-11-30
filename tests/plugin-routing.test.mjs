@@ -396,6 +396,82 @@ test('routing → routing rebind swaps the role providers in one re-activation',
   assert.equal(profiles.find(p => p.id === 'slp-lead').provider, 'slp-codex-lead');
 });
 
+// A routing change after agents were created: the agents stay bound to the
+// provider that created them. `agents` is what the host lists at the second
+// activation; the result is the supervisor ids left in the config.
+async function supervisorsAfterRoutingChange(t, agents) {
+  const home = makeHome(t);
+  const binaries = makeBinaries(t);
+  const deps = makeDeps({ execOpts: { binaries } });
+  const manager = createManager(deps);
+  const store = createStateStore();
+
+  await setRouting(store, home, { family: 'pi' }, { family: 'devin' });
+  const daemon = await makeDaemon(t, home);
+  const first = await manager.activate(activateInput(home, deps.payload, randomUUID()), daemon);
+  await waitTerminal(manager, home, first.operation.operationId, daemon);
+
+  await setRouting(store, home, { family: 'claude' }, { family: 'devin' });
+  const daemon2 = await makeDaemon(t, home, { agents });
+  const second = await manager.activate(activateInput(home, deps.payload, randomUUID()), daemon2);
+  const done = await waitTerminal(manager, home, second.operation.operationId, daemon2);
+  assert.equal(done.operation.outcome, 'succeeded');
+  const config = readConfigJson(home);
+  assert.equal(config.daemon.agentProfiles.find(p => p.id === 'slp-supervisor').provider, 'slp-claude-supervisor',
+    'new supervisors always use the routed family');
+  const providers = slpProvidersOf(config);
+  return {
+    supervisors: Object.keys(providers).filter(id => id.endsWith('-supervisor')).sort(),
+    providers,
+    listCalls: daemon2.agentListCalls,
+  };
+}
+
+test('a routing change keeps the supervisor provider of a live agent and marks it for existing agents', async t => {
+  const { supervisors, providers, listCalls } = await supervisorsAfterRoutingChange(t, [
+    { provider: 'slp-codex-peer' },
+    { provider: 'slp-devin-lead' },
+    { provider: 'slp-pi-supervisor' },
+    { provider: 'claude' },
+    { provider: 'slp-pi-supervisor' },
+  ]);
+  assert.deepEqual(supervisors, ['slp-claude-supervisor', 'slp-pi-supervisor']);
+  assert.equal(providers['slp-pi-supervisor'].label, 'SLP Pi Supervisor (existing agents)');
+  assert.equal(providers['slp-claude-supervisor'].label, 'SLP Claude Code Supervisor');
+  assert.equal(listCalls.length, 3, 'every page of agents is read');
+  assert.deepEqual(listCalls[0].filter, { includeArchived: false, includeBackground: true, includeInternal: true });
+});
+
+test('a routing change removes the old supervisor provider when its only agent is archived', async t => {
+  const { supervisors } = await supervisorsAfterRoutingChange(t, [
+    { provider: 'slp-pi-supervisor', archivedAt: '2026-11-30T00:00:00.000Z' },
+  ]);
+  assert.deepEqual(supervisors, ['slp-claude-supervisor']);
+});
+
+for (const agents of ['unsupported', 'throw']) {
+  test(`a routing change keeps every owned provider when agents.list is ${agents === 'throw' ? 'failing' : 'missing'}`, async t => {
+    const { supervisors } = await supervisorsAfterRoutingChange(t, agents);
+    assert.deepEqual(supervisors, ['slp-claude-supervisor', 'slp-pi-supervisor']);
+  });
+}
+
+test('a routing change keeps every owned provider when agents.list pagination is incomplete or repeats a cursor', async t => {
+  const missingCursor = await supervisorsAfterRoutingChange(t, () => ({
+    entries: [],
+    pageInfo: { hasMore: true, nextCursor: null, prevCursor: null },
+  }));
+  assert.deepEqual(missingCursor.supervisors, ['slp-claude-supervisor', 'slp-pi-supervisor']);
+  assert.equal(missingCursor.listCalls.length, 1);
+
+  const repeatingCursor = await supervisorsAfterRoutingChange(t, () => ({
+    entries: [],
+    pageInfo: { hasMore: true, nextCursor: 'stuck-cursor', prevCursor: null },
+  }));
+  assert.deepEqual(repeatingCursor.supervisors, ['slp-claude-supervisor', 'slp-pi-supervisor']);
+  assert.equal(repeatingCursor.listCalls.length, 2);
+});
+
 test('a foreign profile referencing a removed provider blocks the rebind with DEPENDENT_REFERENCE', async t => {
   const home = makeHome(t);
   const binaries = makeBinaries(t);

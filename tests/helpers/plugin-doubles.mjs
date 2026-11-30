@@ -542,10 +542,31 @@ export async function makeDaemon(t, home, opts = {}) {
   }
   const patchCalls = [];
   let getCalls = 0;
+  // Agents the host lists for activation; `opts.agents` is an array of
+  // { provider, archivedAt? }, a custom list function, or 'unsupported' / 'throw'.
+  const agents = opts.agents ?? [];
   const daemon = {
     __backend: using,
     __store: store,
     patchCalls,
+    agentListCalls: [],
+    ...(agents === 'unsupported' ? {} : {
+      agents: {
+        async list(input) {
+          daemon.agentListCalls.push(structuredClone(input));
+          if (agents === 'throw') throw new Error('injected agents.list failure');
+          if (typeof agents === 'function') return agents(input);
+          // Two agents per page, so the manager has to follow the cursor.
+          const start = Number(input.page.cursor ?? 0);
+          const page = agents.slice(start, start + 2);
+          const next = start + 2 < agents.length ? String(start + 2) : null;
+          return {
+            entries: page.map(agent => ({ agent: { archivedAt: null, ...agent } })),
+            pageInfo: { hasMore: next !== null, nextCursor: next, prevCursor: null },
+          };
+        },
+      },
+    }),
     get getCalls() {
       return getCalls;
     },

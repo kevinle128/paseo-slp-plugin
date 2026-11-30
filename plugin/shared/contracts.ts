@@ -1024,8 +1024,19 @@ export interface DaemonConfigConnection {
   get(requestId?: string): Promise<{ requestId: string; config: Record<string, unknown> }>;
   patch(patch: Record<string, unknown>, requestId?: string): Promise<{ requestId: string; config: Record<string, unknown> }>;
 }
+/** Read-only agent listing: the manager keeps the providers of live agents. */
+export interface DaemonAgentsConnection {
+  list(input: {
+    filter: { includeArchived: false; includeBackground: true; includeInternal: true };
+    page: { limit: number; cursor?: string };
+  }): Promise<{
+    entries: { agent: { provider: string; archivedAt?: string | null } }[];
+    pageInfo: { hasMore: boolean; nextCursor: string | null };
+  }>;
+}
 export interface ConnectedDaemon {
   config: DaemonConfigConnection;
+  agents?: DaemonAgentsConnection;
 }
 
 /** server/manager.ts — sole owner of the mutation mutex, state transitions and
