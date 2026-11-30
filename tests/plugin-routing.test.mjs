@@ -456,6 +456,22 @@ for (const agents of ['unsupported', 'throw']) {
   });
 }
 
+test('a routing change keeps every owned provider when agents.list pagination is incomplete or repeats a cursor', async t => {
+  const missingCursor = await supervisorsAfterRoutingChange(t, () => ({
+    entries: [],
+    pageInfo: { hasMore: true, nextCursor: null, prevCursor: null },
+  }));
+  assert.deepEqual(missingCursor.supervisors, ['slp-claude-supervisor', 'slp-pi-supervisor']);
+  assert.equal(missingCursor.listCalls.length, 1);
+
+  const repeatingCursor = await supervisorsAfterRoutingChange(t, () => ({
+    entries: [],
+    pageInfo: { hasMore: true, nextCursor: 'stuck-cursor', prevCursor: null },
+  }));
+  assert.deepEqual(repeatingCursor.supervisors, ['slp-claude-supervisor', 'slp-pi-supervisor']);
+  assert.equal(repeatingCursor.listCalls.length, 2);
+});
+
 test('a foreign profile referencing a removed provider blocks the rebind with DEPENDENT_REFERENCE', async t => {
   const home = makeHome(t);
   const binaries = makeBinaries(t);

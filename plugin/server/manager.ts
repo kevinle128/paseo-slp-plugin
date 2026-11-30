@@ -243,8 +243,9 @@ async function ownedProvidersInUse(daemon: ConnectedDaemon, rawConfig: unknown):
   if (typeof daemon.agents?.list !== "function") return present;
   try {
     const used = new Set<string>();
+    const seenCursors = new Set<string>();
     let cursor: string | undefined;
-    do {
+    for (;;) {
       const page = await daemon.agents.list({
         filter: { includeArchived: false, includeBackground: true, includeInternal: true },
         page: { limit: 200, ...(cursor ? { cursor } : {}) },
@@ -252,8 +253,12 @@ async function ownedProvidersInUse(daemon: ConnectedDaemon, rawConfig: unknown):
       for (const { agent } of page.entries) {
         if (!agent.archivedAt && OWNED_PROVIDER_ID_RE.test(agent.provider)) used.add(agent.provider);
       }
-      cursor = page.pageInfo.hasMore && page.pageInfo.nextCursor ? page.pageInfo.nextCursor : undefined;
-    } while (cursor);
+      if (!page.pageInfo.hasMore) break;
+      const next = page.pageInfo.nextCursor;
+      if (!next || seenCursors.has(next)) return present;
+      seenCursors.add(next);
+      cursor = next;
+    }
     return [...used].sort();
   } catch {
     return present;
