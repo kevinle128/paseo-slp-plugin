@@ -49,3 +49,41 @@ test('a protocol wrapper forwards the last frame, then dies by the child signal'
   assert.equal(stdout, '{"last":true}\n');
   assert.deepEqual({ status, signal }, { status: null, signal: 'SIGKILL' });
 });
+
+test('a child killed by SIGUSR1 exits with 128 + SIGUSR1 without starting the V8 inspector', () => {
+  const wrapper = `
+    import { spawn } from 'node:child_process';
+    import { exitLikeChild } from ${JSON.stringify(helper)};
+    const child = spawn('/bin/sh', ['-c', 'kill -USR1 $$'], { stdio: 'inherit' });
+    child.on('exit', exitLikeChild);
+  `;
+  const { status, signal, stderr } = spawnSync(process.execPath, ['--input-type=module', '-e', wrapper], { encoding: 'utf8', timeout: 10000 });
+  assert.equal(signal, null);
+  assert.equal(status > 128, true);
+  assert.doesNotMatch(stderr, /Debugger listening/i);
+});
+
+test('runRoleProcess exits 1 on spawn failure instead of wrapping negative errno', () => {
+  const roleProcess = fileURLToPath(new URL('../plugin/server/runtime/cli/role-process.ts', import.meta.url));
+  const wrapper = `
+    import { runRoleProcess } from ${JSON.stringify(roleProcess)};
+    await runRoleProcess('/nonexistent/slp-missing-binary', [], { protocol: false, transform: m => m });
+  `;
+  const { status, signal, stderr } = spawnSync(process.execPath, ['--input-type=module', '-e', wrapper], { encoding: 'utf8', timeout: 10000 });
+  assert.deepEqual({ status, signal }, { status: 1, signal: null });
+  assert.match(stderr, /SLP:/);
+});
+
+test('runRoleProcess exits 1 on protocol transform failure instead of re-raising its own SIGTERM', () => {
+  const roleProcess = fileURLToPath(new URL('../plugin/server/runtime/cli/role-process.ts', import.meta.url));
+  const wrapper = `
+    import { runRoleProcess } from ${JSON.stringify(roleProcess)};
+    await runRoleProcess(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      protocol: true,
+      transform: () => { throw new Error('rejected prompt'); },
+    });
+  `;
+  const { status, signal, stderr } = spawnSync(process.execPath, ['--input-type=module', '-e', wrapper], { input: '{}\n', encoding: 'utf8', timeout: 10000 });
+  assert.deepEqual({ status, signal }, { status: 1, signal: null });
+  assert.match(stderr, /SLP: rejected prompt/);
+});
