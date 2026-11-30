@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
+import { exitLikeChild } from '../plugin/server/runtime/cli/exit-like-child.mjs';
 import { fileURLToPath } from 'node:url';
 import { verifyInstall } from '../plugin/server/runtime/cli/package.ts';
 import { roleInstructions } from '../plugin/server/runtime/cli/role-bundle.ts';
@@ -15,5 +16,5 @@ try {
   });
   child.on('error', error => { console.error(`SLP: ${error.message}`); process.exitCode = 1; });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => child.kill(signal));
-  child.on('exit', (code, signal) => { process.exitCode = code ?? (signal === 'SIGINT' ? 130 : 143); });
+  child.on('exit', exitLikeChild);
 } catch (error) { console.error(error.message); process.exitCode = 1; }

@@ -2,6 +2,7 @@ import type { RuntimeError } from './types.ts';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
+import { exitLikeChild } from './exit-like-child.mjs';
 
 // Own the child lifecycle and NDJSON flow; adapters own protocol detection
 // and instruction transforms. Some protocols require untouched frame bytes.
@@ -12,10 +13,9 @@ export async function runRoleProcess(command: string, args: string[], { protocol
   const fail = (error: unknown) => { console.error(`SLP: ${(error as RuntimeError).message}`); process.exitCode = 1; child.kill(); process.stdin.destroy(); };
   child.on('error', fail);
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => child.kill(signal));
-  child.on('exit', (code, signal) => {
-    process.exitCode = code ?? (signal === 'SIGINT' ? 130 : 143);
-    process.stdin.destroy();
-  });
+  child.on('exit', () => process.stdin.destroy());
+  // `close` waits for the child's stdout, so every frame reaches the host first.
+  child.on('close', exitLikeChild);
   if (protocol) {
     child.stdout!.pipe(process.stdout);
     child.stdin!.on('error', fail);

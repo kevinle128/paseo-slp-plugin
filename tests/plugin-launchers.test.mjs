@@ -1223,7 +1223,8 @@ test('shim: exit codes, signal forwarding and line backpressure hold', async t =
   const exited = await runShim(f, 'codex', 'peer', ['exit3']).done;
   assert.equal(exited.code, 3, 'native exit code forwards through wrapper and shim');
 
-  // SIGTERM to the launcher forwards to the family process; the shim exits 143.
+  // SIGTERM to the launcher forwards to the family process; the shim then dies
+  // by the same signal, so the host sees SIGTERM and not a mapped exit code.
   // `cat` with stdin held open is the long-lived child; one protocol
   // round-trip is the readiness handshake — the argv marker only proves the
   // grandchild forked, not that the shim installed its signal handlers.
@@ -1233,8 +1234,8 @@ test('shim: exit codes, signal forwarding and line backpressure hold', async t =
   assert.equal(echoed, probe, 'passthrough frame echoes back verbatim');
   held.child.kill('SIGTERM');
   const sig = await held.done;
-  assert.equal(sig.code, 143);
-  assert.equal(sig.signal, null);
+  assert.equal(sig.code, null);
+  assert.equal(sig.signal, 'SIGTERM');
 
   // A burst of frames exercises the write/drain loop; order and count survive.
   const lines = Array.from({ length: 1500 }, (_, i) => JSON.stringify({ method: 'noop', i }));

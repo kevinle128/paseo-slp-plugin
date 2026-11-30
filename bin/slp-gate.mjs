@@ -30,6 +30,7 @@
 // grant state, exactly like the shim's probe path).
 import { spawn } from 'node:child_process';
 import { isAbsolute } from 'node:path';
+import { exitLikeChild } from '../plugin/server/runtime/cli/exit-like-child.mjs';
 
 // Same list as the installed host's RUNTIME_CONTROL_ENV_KEYS
 // (server/server/paseo-env.js), plus NODE_OPTIONS — identical to slp-shim.mjs.
@@ -59,9 +60,7 @@ function passthrough(binary, argv) {
   const child = spawn(binary, argv, { stdio: 'inherit', env });
   child.on('error', error => fail(`cannot exec ${binary}: ${error.message}`));
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => child.kill(signal));
-  child.on('exit', (code, signal) => {
-    process.exitCode = code ?? (signal === 'SIGINT' ? 130 : 143);
-  });
+  child.on('exit', exitLikeChild);
 }
 
 function resolvedBinary() {

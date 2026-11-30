@@ -12,6 +12,7 @@
 // fields, unavailable binaries and corrupt runtimes are hard failures — the
 // shim never falls back to an unwrapped executable.
 import { supportsNodeVersion, SUPPORTED_NODE_RANGE } from '../plugin/shared/runtime/node-version.mjs';
+import { exitLikeChild } from '../plugin/server/runtime/cli/exit-like-child.mjs';
 import { readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -88,9 +89,7 @@ function runVersionProbe(binaryPath) {
   const child = spawn(binaryPath, ['--version'], { stdio: 'inherit', env });
   child.on('error', error => fail(`cannot exec ${binaryPath}: ${error.message}`));
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => child.kill(signal));
-  child.on('exit', (code, signal) => {
-    process.exitCode = code ?? (signal === 'SIGINT' ? 130 : 143);
-  });
+  child.on('exit', exitLikeChild);
 }
 
 // Provider protocol and admin invocations: freeze the manifest env, then load
