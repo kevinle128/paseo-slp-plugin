@@ -235,6 +235,31 @@ function bounded(output: StartResult | StatusResult): StartResult | StatusResult
   return result;
 }
 
+/** Owned provider ids that unarchived agents use. When the daemon cannot list
+ *  agents, every owned provider now in the config counts as in use, so an
+ *  activation never removes a provider that a live agent may need. */
+async function ownedProvidersInUse(daemon: ConnectedDaemon, rawConfig: unknown): Promise<string[]> {
+  const present = Object.keys(providersRecord(rawConfig)).filter(id => OWNED_PROVIDER_ID_RE.test(id));
+  if (typeof daemon.agents?.list !== "function") return present;
+  try {
+    const used = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const page = await daemon.agents.list({
+        filter: { includeArchived: false, includeBackground: true, includeInternal: true },
+        page: { limit: 200, ...(cursor ? { cursor } : {}) },
+      });
+      for (const { agent } of page.entries) {
+        if (!agent.archivedAt && OWNED_PROVIDER_ID_RE.test(agent.provider)) used.add(agent.provider);
+      }
+      cursor = page.pageInfo.hasMore && page.pageInfo.nextCursor ? page.pageInfo.nextCursor : undefined;
+    } while (cursor);
+    return [...used].sort();
+  } catch {
+    return present;
+  }
+}
+
 export function createManager(deps: ManagerDeps): Manager {
   const now = () => (deps.now ?? (() => new Date()))().toISOString();
   const uuid = deps.uuid ?? (() => randomUUID());
@@ -1016,6 +1041,7 @@ export function createManager(deps: ManagerDeps): Manager {
         // time inside the serialized operation; a null/legacy routing keeps
         // the v1 all-family generation.
         roleRouting: readRoleRouting(ctx.stableRoot),
+        providersInUse: await ownedProvidersInUse(daemon, raw.json),
         now: now(),
       });
       transition(ctx, r => {

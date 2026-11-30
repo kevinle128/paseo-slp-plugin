@@ -549,8 +549,9 @@ function launcherPathFor(launchSet: LaunchSet, providerId: string): string {
  *
  *  Settings-driven generation (settings-driven-providers.md):
  *  when `routing` is set, only the chosen supervisor combo, the chosen lead
- *  combo and every `slp-<family>-peer` entry are emitted — peers stay
- *  pool-driven per Lead delegation, so they are always generated. Ids absent
+ *  combo, every `slp-<family>-peer` entry and the supervisor/lead entries in
+ *  `inUse` are emitted — peers stay pool-driven per Lead delegation, so they
+ *  are always generated. Ids absent
  *  from the returned map record `present:false` in the plan endpoint, which
  *  the patch turns into a removal on rebind. A null routing keeps the v1
  *  all-family generation — the documented backward-compatibility decision
@@ -561,8 +562,10 @@ export function desiredProviderEntries(
   runtimePath: string,
   daemonHome: string,
   routing: RoleRoutingValue | null = null,
+  inUse: readonly string[] = [],
 ): Record<string, OwnedProviderValue> {
   const combos: { family: FamilyName; role: "supervisor" | "lead" | "peer" }[] = [];
+  const retained = new Set<string>();
   if (routing === null) {
     for (const family of FAMILIES) {
       for (const role of ["supervisor", "lead", "peer"] as const) {
@@ -575,6 +578,17 @@ export function desiredProviderEntries(
       { family: routing.lead.family, role: "lead" },
     );
     for (const family of FAMILIES) combos.push({ family, role: "peer" });
+    // An agent stays bound to the provider that created it, so a routing
+    // change must not remove a supervisor/lead entry that a live agent uses.
+    for (const id of inUse) {
+      const match = OWNED_PROVIDER_ID_RE.exec(id);
+      if (match === null || match[2] === "peer") continue;
+      const family = match[1] as FamilyName;
+      const role = match[2] as "supervisor" | "lead";
+      if (combos.some(c => c.family === family && c.role === role)) continue;
+      retained.add(id);
+      combos.push({ family, role });
+    }
   }
   const entries: Record<string, OwnedProviderValue> = {};
   for (const { family, role } of combos) {
@@ -599,7 +613,7 @@ export function desiredProviderEntries(
         // wrapper branch already emitted this form. `label` sits inside
         // WRITTEN_PROVIDER_FIELDS, so live entries keep their old labels
         // until the next activation rewrites them; no migration.
-        label: `SLP ${FAMILY_LABEL[family]} ${ROLE_DISPLAY[role]}`,
+        label: `SLP ${FAMILY_LABEL[family]} ${ROLE_DISPLAY[role]}${retained.has(id) ? " (existing agents)" : ""}`,
         command: [launcherPathFor(launchSet, id)],
         env: {
           ...desiredProviderEnv(family, {
@@ -617,7 +631,7 @@ export function desiredProviderEntries(
     }
     entries[id] = {
       extends: PROVIDER_EXTENDS[family],
-      label: `SLP ${FAMILY_LABEL[family]} ${ROLE_DISPLAY[role]}`,
+      label: `SLP ${FAMILY_LABEL[family]} ${ROLE_DISPLAY[role]}${retained.has(id) ? " (existing agents)" : ""}`,
       command: [launcherPathFor(launchSet, id)],
       env: desiredProviderEnv(family, {
         runtimePath,
@@ -1085,6 +1099,9 @@ export interface ActivationPlanArgs {
    *  (Phase 1): drives which supervisor/lead provider combos are generated and
    *  what the owned profiles bind to. null → legacy all-family generation. */
   roleRouting: RoleRoutingValue | null;
+  /** Owned provider ids that unarchived agents use. Their supervisor/lead
+   *  entries stay in the config even when the routing picks another family. */
+  providersInUse?: readonly string[];
   /** Candidate identity: freshly materialized result or reused binding assets. */
   candidateSha256: string;
   payloadSha256: string;
@@ -1207,6 +1224,7 @@ export function planActivation(args: ActivationPlanArgs): PlanResult {
     args.runtimePath,
     args.daemonHome,
     effectiveRouting,
+    args.providersInUse,
   );
   const rawProviders = providersRecord(raw.json);
   const rawProfiles = profilesArray(raw.json);

@@ -51,6 +51,15 @@ saved routing it emits each family/role combination. Peers use the pool,
 independently of the orchestrator's runtime. Generated labels use
 `SLP <Family> <Role>` from registry labels.
 
+An agent stays bound to the provider that created it. When the routing moves
+the Supervisor or Lead to another family, activation keeps the old provider for
+as long as an unarchived agent uses it, and labels it
+`SLP <Family> <Role> (existing agents)`. New agents use the routed provider
+through the saved profiles. Activation reads the live agents with
+`agents.list`. When the daemon cannot list them, activation keeps every owned
+provider that the config has now. The first activation after the last such
+agent is archived removes the old provider.
+
 Configuration planning, journal identity, recovery and semantic restoration
 belong to `config-view.ts`, `config-transaction.ts`, `journal.ts` and
 `manager.ts`. `profiles` and `initialProfileFamily` RPC inputs remain supported
