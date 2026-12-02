@@ -76,6 +76,15 @@ for(const delivery of ['caller','server'])test('armed cwd-open '+delivery+' uses
  const calls=f.hostCalls.length;const replay=await f.run(input);assert.equal(replay.receiptSha256,out.receiptSha256);assert.equal(f.hostCalls.length,calls);
 });
 
+test('existing cwd equal to the caller directory reuses the caller workspace without open',async t=>{
+ const f=placementFixture(t);
+ const out=await f.run(DeskSeatCreateInput.parse({...f.input,placement:{kind:'existing',cwd:f.repository,reason:'same lane'}}));
+ assert.equal(out.result.state,'awaiting-caller-delivery',JSON.stringify(out));
+ assert.equal(out.result.workspaceId,'caller');
+ assert.equal(f.hostCalls.some(c=>c.kind==='open'),false);
+ assert.equal(out.phases.some(p=>p.name==='workspace-open-issued'),false);
+});
+
 test('existing ID and cwd must agree; missing/archiving descriptor never falls back to open',async t=>{
  for(const fault of ['cwd','missing','archiving','foreign']){
   const f=placementFixture(t);if(fault==='missing')f.workspaces.delete('target');

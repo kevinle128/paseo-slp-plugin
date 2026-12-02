@@ -393,6 +393,11 @@ export function createFormationPlacement(deps: {
       const wanted = placement.kind === "caller" ? directory(row.createCwd) : placement.cwd === undefined ? null : directory(placement.cwd);
       let wantedHead: string | null = null;
       if (wanted !== null) { await common(wanted, repo); wantedHead = await head(wanted); await checkConfiguration(sourcePin, wanted); }
+      // A directory can hold several workspaces, and open by cwd may return
+      // any of them. The caller's own directory means the caller's workspace.
+      if (workspaceId == null && wanted !== null && row.workspaceId !== null && wanted === directory(row.createCwd)) {
+        workspaceId = row.workspaceId;
+      }
       if (workspaceId == null) {
         if (wanted === null) throw new FormationPlacementError("CAPABILITY_GAP", "placement has no workspace or cwd");
         const api = deps.host();
