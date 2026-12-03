@@ -33,8 +33,8 @@ standing review; a new no-trigger decision cannot erase a required old gate.
 Reviewers are distinct from writer and accepting owner, with separate judgment,
 neutral context and a stable candidate. One seat may assess related questions, with
 Lead ordering lenses by risk; added seats address distinct unresolved risk or
-separation needs. Reviewer/Auditor are bounded Peer dispositions, not permanent
-phases. Engineer=`balanced`, Reviewer=`cross-provider` (`crossProvider: true`), no `fast`.
+separation needs. Reviewer/Auditor/PlanReviewer are bounded Peer dispositions, not permanent
+phases; a PlanReviewer is `cross-provider` and reviews the plan before implementation.
 Diversity alone proves no independence/quota. An unavailable optional lens does not block adequate selection. Spec and
 Standards are optional descriptive lenses unless the effective rule requires them.
 Spec checks objective/acceptance with requirement citations; Standards checks
@@ -45,7 +45,7 @@ migration, authority, integrity or proof.
 A fresh first-review brief gives objective/acceptance, actual authority constraints,
 exact candidate, mandate/lens, relevant source paths, facts, unknowns and focused
 proof questions, each falsifiable, drawn from facts and carrying no conclusion.
-Withhold desired verdict, writer identity and prior findings. Reviewer verifies
+Withhold desired verdict, writer identity and prior findings. A plan candidate's brief gives the goal, acceptance criteria and the plan path with its sha256, not the Lead's reasoning. Reviewer verifies
 candidate identity before work; drift invalidates the attempt.
 Lead may attach a facts-only review packet (`slp.mjs review-packet`). For
 same-assignment re-review, continue that independent seat with new candidate,
@@ -64,6 +64,10 @@ stay with Lead. Drop SLP_* and PASEO_HOME from the environment before running a
 suite in a probe.
 
 ## Verify and adjudicate
+
+The plan review (PlanReviewer, before implementation) precedes the Engineer desk round; on plan findings Lead may not reject unilaterally: a rejected finding the PlanReviewer keeps is a disagreement for the Supervisor to put to Human, or Human directly when no Supervisor is assigned. The correction, effort and stop bounds and the repeated same-class finding rule below govern plan review rounds too; only the Lead's finding adjudication (reject with counterevidence, accept permitted risk) is code-only, since plan disagreements go to the Supervisor or Human.
+
+
 
 Inspect actual measured check/integration records for their class, output and
 candidate pins; reuse valid proof. Independently verify shell-reported checks and

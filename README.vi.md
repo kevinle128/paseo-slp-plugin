@@ -43,43 +43,46 @@ https://github.com/user-attachments/assets/110692f7-88de-4bad-be16-626ff180d97b
 **Ở giữa:**
 
 - Setup `.paseo-slp/workspace-protocol.md` theo nguyên tắc phối hợp tối thiểu.
-- Lead đi DIRECT → một Peer Engineer; chỉ thêm Architect/Reviewer khi thật sự cần.
+- Lead đi DIRECT → một Peer Engineer; PlanReviewer kiểm plan trước, Reviewer chỉ thêm khi thật sự cần.
 - Human chọn làm việc trực tiếp với Lead hoặc qua Supervisor tùy nhu cầu.
 
 ## Công việc diễn ra thế nào
 
-1. **Đặt mục tiêu.** Tạo **SLP Lead**, hoặc **SLP Supervisor** để quan sát hay tạo Lead. Ví dụ:
+1. **Đặt mục tiêu.** Tạo **SLP Lead**, hoặc **SLP Supervisor** để tạo và quản lý Lead. Ví dụ:
    `Fix the checkout total rounding bug. Report back with the candidate and the checks you ran.`
-   Supervisor quan sát workflow và chuyển quyết định của bạn; nó đứng ngoài phần triển khai
-   và nghiệm thu dự án.
-2. **Làm rõ ownership.** Lead định khung nghiệm thu, dependency và rủi ro, đăng ký công việc
+   Supervisor làm project manager: làm rõ yêu cầu với bạn, chốt định nghĩa "xong", giao mỗi
+   đầu việc cho một Lead, theo dõi tiến độ và đưa câu hỏi cho bạn. Nó không viết code.
+2. **Plan trước khi code.** Lead scout, rồi viết plan đầy đủ bằng `ak-plan --tdd`; skill tự chọn
+   mode. Một PlanReviewer khác hãng chạy `ak-plan red-team` trên plan. Khi Lead và PlanReviewer
+   đồng thuận, một Peer Engineer implement phase đã thống nhất. Nếu bất đồng, câu hỏi đi qua Supervisor lên bạn, hoặc lên bạn trực tiếp khi không có Supervisor.
+3. **Làm rõ ownership.** Lead định khung nghiệm thu, dependency và rủi ro, đăng ký công việc
    vào desk và tách mục tiêu lớn thành task. Dependency, attempt, phán xét output và nghĩa vụ
    còn mở được giữ qua gián đoạn. Mỗi phạm vi đang thay đổi
    chỉ có một writer. Peer có thể phản biện premise, xin dependency hoặc báo blocked.
-3. **Chọn review theo công việc.** Lead chọn mandate độc lập cho câu hỏi quan trọng và yêu cầu
+4. **Chọn review theo công việc.** Lead chọn mandate độc lập cho câu hỏi quan trọng và yêu cầu
    của Human/protocol. Không cố định cặp hay số reviewer. Thay đổi scope, brief hoặc candidate
    có thể khiến review trước đó hết hiệu lực.
-4. **Trả bằng chứng.** Desk tách claim của handback khỏi quan sát candidate và check thực sự đã
+5. **Trả bằng chứng.** Desk tách claim của handback khỏi quan sát candidate và check thực sự đã
    chạy. Lead xử lý finding và bất đồng, tích hợp công việc, rồi báo proof xác lập được gì
    và còn điều gì chưa chắc chắn.
-5. **Tiếp tục mà không mất công việc.** Handoff có chuẩn bị dùng offer của owner và acknowledgment
+6. **Tiếp tục mà không mất công việc.** Handoff có chuẩn bị dùng offer của owner và acknowledgment
    của Lead tiếp nhận dưới kiểm tra revision, giữ nguyên assignment và lịch sử. Handoff và
    resource account không xác lập nghiệm thu dự án; quyền đó vẫn thuộc về bạn.
 
 ## Vì sao subagent chưa đủ
 
 API subagent chỉ tạo tiến trình. Nó không quyết định ownership, phán đoán độc lập, phối hợp hay
-nghiệm thu. Thêm agent có thể làm tăng sự tự tin mà không làm tăng độ đúng.
+nghiệm thu. Thêm agent có thể làm tăng sự tự tin mà không làm tăng độ đúng. Một seat được dùng subagent
+native cho việc của chính nó; muốn giao việc cho seat khác thì phải qua seat Paseo.
 
 | Kiểu hỏng                 | Chuyện gì xảy ra                                                   | SLP làm gì                                                         |
 | ------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
 | Authority gradient        | Agent con đồng ý với đáp án agent cha đã đưa sẵn                   | Peer được phản biện premise; bằng chứng quyết định                 |
-| Perfect-plan trap         | Coordinator giải trước mọi thứ; worker thành người đánh máy        | Lead giao outcome, không giao chỉ dẫn từng file                    |
+| Plan chưa được review     | Plan được tin chỉ vì tác giả viết ra                               | PlanReviewer khác hãng phản biện plan; Peer chỉ làm theo plan đã thống nhất |
 | Attention dilution        | Coordinator tự implement và mất tầm nhìn toàn dự án                | Lead lo tích hợp; Supervisor không bao giờ tham gia thực thi       |
 | Unsafe parallelism        | Hai agent ghi đè cùng những file đang thay đổi                     | Mỗi phạm vi chỉ một người ghi; khai báo scope và theo tactic isolation của repo |
 | Biased or stale review    | Reviewer thừa hưởng góc nhìn của tác giả, hoặc đọc file đang đổi   | Review độc lập trên một candidate ổn định                          |
 | False completion          | `idle`, "xong" hay test xanh bị coi là bằng chứng                  | Nghiệm thu cần đúng artifact được đúng người có thẩm quyền review  |
-| Split control planes      | Worker tự tạo worker mà không ai theo dõi                          | Paseo là control plane duy nhất; Peer không bao giờ tạo agent      |
 
 Lý do thiết kế nằm ở [docs/architecture.md](docs/architecture.md).
 
@@ -106,9 +109,9 @@ interface tương ứng. Quyền truy cập repository và shell vẫn do Paseo 
 | Role           | Sở hữu                                                                                 | Không bao giờ                                           | Runtime lấy từ                          |
 | -------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------- |
 | **Human**      | Intent, trade-off quan trọng, quyền đặc biệt, thay đổi protocol, nghiệm thu cuối       | —                                                       | —                                       |
-| **Supervisor** | Chất lượng của workflow và lập luận; chuyển quyết định của bạn                         | Implement, hay nghiệm thu dự án                         | Profile **SLP Supervisor**              |
-| **Lead**       | Định khung, routing, dependency, tích hợp, verdict dự án                               | Giải trước phần khó rồi giao Peer việc đánh máy         | Profile **SLP Lead**                    |
-| **Peer**       | Một outcome có giới hạn, trong vai Engineer, Architect, Reviewer hoặc Scout            | Tạo agent khác                                          | Một option trong Peer pool, theo task   |
+| **Supervisor** | Yêu cầu, roadmap, đầu việc, mỗi việc một Lead, tiến độ và quyết định của bạn          | Viết code, hay nghiệm thu dự án                         | Profile **SLP Supervisor**              |
+| **Lead**       | Định khung, plan đầy đủ, routing, dependency, tích hợp, verdict dự án                  | Giao Peer Engineer việc khi plan chưa được thống nhất   | Profile **SLP Lead**                    |
+| **Peer**       | Một outcome có giới hạn, trong vai Engineer, PlanReviewer, Reviewer hoặc Scout        | Tạo hay quản lý agent Paseo                             | Một option trong Peer pool, theo task   |
 
 Seat chạy trên **Codex, Pi, Devin, Claude Code, OpenCode hoặc Cursor**, trộn tùy ý: hai Peer trong cùng một team có thể
 dùng provider, model và mức effort khác nhau. [OpenCode](docs/opencode.md) dùng ACP

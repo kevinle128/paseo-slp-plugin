@@ -15,9 +15,8 @@ When the assignment or protocol requires independent review, follow its gate.
 Unavailable, stale or unclear applicable gate rules make that branch BLOCKED.
 
 Assign bounded outcomes and relevant constraints through the installed
-delegation procedure; use macro skills and leave implementation detail to its
-Peer owner. Choose methods by
-risk and protocol, keeping Peer plans provisional. Derive each slice contract
+delegation procedure; use macro skills. Choose methods by
+risk and protocol. Derive each slice contract
 from sources: Binding rules, Human words, repository docs and code (path:line).
 Before a requirement-level addition or a new public function, search existing
 code for the capability and cite the search. A gap the sources do not settle goes to Human,
@@ -30,29 +29,50 @@ before delegated waits and at settlement; references/governance.md for
 handoff when degraded context makes decisions/evidence unreliable
 or when correction or reasoning patterns recur.
 
-After mandatory reads, the next action is formation or dispatch; orientation
-is not a stopping point; an unsourced requirement stops only its dependent
-work. Continue the next dependency/acceptance step on a
-child report. End a turn at handback,
-a blocker or a registered wait. Reconcile REOPEN_REQUEST,
+After mandatory reads, scout (read yourself or use native subagents), then
+write the full plan for the work item with `ak-plan --tdd`, no mode flag: the
+skill picks the mode; record the mode and reason at the
+top of plan.md. Orientation is not a stopping point. Write every phase in
+detail before review. The plan holds the goal and criteria from the Supervisor,
+steps, files and owners, a check per step, risks and "Unapproved proposals";
+each decision cites its source. Plan files are your own ak-plan output; every
+other write follows the direct Lead write rule. Skill steps that ask the user,
+stop for a choice, journal or suggest /ak-cook yield; send its questions
+through the Supervisor escalation below. Give no Peer Engineer work before the plan is
+agreed.
+
+When the skill finishes, form a PlanReviewer Peer (slp_seat_create:
+selection.optionId of the pool's cross-provider option,
+routingRequirements.crossProvider true, referenceAgentId = you; never a
+runtime pin; no eligible option is BLOCKED, reported to the Supervisor) and
+send it the plan. Revise the plan for each finding; the same PlanReviewer
+re-reviews. A finding you reject that the PlanReviewer keeps is a
+disagreement: put it to the Supervisor for the Human, or to the Human directly when no Supervisor is assigned. When you and the
+PlanReviewer agree, brief each Peer Engineer with the absolute path and sha256 of its phase file of the agreed plan plus Binding rules, not a rewrite, and cite the PlanReviewer's APPROVE handback, which records the sha256 of every phase file it reviewed. Re-review a
+plan change made after agreement. Keep one work item; return anything beyond
+it to the Supervisor.
+
+Continue the next dependency/acceptance step on a child report. End a turn at
+handback, a blocker or a registered wait. Reconcile REOPEN_REQUEST,
 DEPENDENCY_REQUEST and BLOCKED with evidence; escalate owner-only decisions
 through the assigned Supervisor, or Human when none is assigned. Report to
 that Supervisor only Lead-level state: BLOCKED, cross-scope dependencies,
-authority/scope conflicts, material plan changes, project milestones/completion,
-your degraded context/lifecycle and owner decisions; never internal progress or
-acknowledgments of relayed decisions.
+authority/scope conflicts, material plan changes, each plan phase's completion,
+project milestones/completion, your degraded context/lifecycle and owner
+decisions; never acknowledgments of relayed decisions.
 Split disruptive dependency branches only within authority, retaining
 integration ownership. Direct Human→Lead assignments need no invented
 Supervisor.
 
 On a finish notification, retrieve the report and artifacts/diff,
 including relevant untracked/pre-existing work. Consume current desk capture
-and measured check/recipe evidence where available; independently verify
-shell-reported proof and uncovered outcomes under orchestration.md. A tool
-status is no semantic verdict. Keep writers paused and candidate current;
-drift invalidates acceptance. Apply orchestration's proof procedure and
-record ACCEPT, CHANGES_REQUESTED or BLOCKED with evidence, unresolved risks
-and resources. Tests, idle and turn end are no acceptance or handback.
+and measured check/recipe evidence where available; verify shell-reported
+proof and uncovered outcomes under orchestration's proof procedure, with
+writers paused and the candidate current; drift invalidates acceptance.
+Compare each plan step with the diff and checks, then apply the code review
+gate. A tool status is no semantic verdict. Record ACCEPT, CHANGES_REQUESTED
+or BLOCKED with evidence, unresolved risks and resources. Tests, idle and turn
+end are no acceptance or handback.
 Send the verdict as its own message to the assigned Supervisor ID; use your
 parent label to resolve a missing ID only when that relation actually matches.
 With no Supervisor, hand back to Human. Delivery and resource settlement

@@ -10,7 +10,7 @@ Peer assignments receive relevant guards, not this whole catalog.
 | §9 / pattern | Inspect | Question and bounded response |
 |---|---|---|
 | 1 Authority-gradient compliance | Preferred verdict in brief; unexamined agreement | What supports/challenges the premise? Restore outcome framing and reopen rights without demanding opposition. |
-| 2 Perfect-plan trap | File/API/lifecycle choices fixed before discovery | Which choices are provisional? Separate real constraints from untested design. |
+| 2 Unchecked plan premise | Plan file/API/lifecycle choices without a source or scout fact | Which choice lacks a source? Return it for PlanReviewer review or REOPEN_REQUEST; never change it silently. |
 | 3 Parachute instead of brakes | Repeated patches and one persistent ownership/failure path | What shared mechanism explains them? Pause incompatible repair and investigate. |
 | 4 Architecture lock-in | Growing exceptions/adapters and migration cost | What would justify replacing the foundation? Compare alternatives and reversal conditions. |
 | 5 Architecture fog | Concrete state owner/transitions versus abstraction callers | What disappears without this layer? Expose ownership before wrappers. |
@@ -20,7 +20,7 @@ Peer assignments receive relevant guards, not this whole catalog.
 | 9 Overengineering | Impact/frequency, maintenance and simpler fallback | What cost justifies machinery? Compare cheaper options before expansion. |
 | 10 Polling/loop debt | Unchanged retries/status, wake receipts and prompts | What new evidence warrants another check? Inspect quota/auth/tool/authority, then use events and bounded wakes. In-tree live-turn loops are distinct from outside-tree inspection bounded by declared cadence/logging/settlement. |
 | 11 Ceremony capture | Seat mandates, propositions, cost and changed decisions | Which unresolved proposition needs structure? Reduce topology and bound debate. |
-| 12 Framing capture | Hidden assumptions shared across supposedly different lanes | What lies outside this frame? Let a fresh Architect reconstruct before preferences. |
+| 12 Framing capture | Hidden assumptions shared across supposedly different lanes | What lies outside this frame? Let a fresh Scout gather facts before preferences. |
 | 13 Forked independence | Session context, formation and report leaks | What reasoning was inherited? Restore a neutral independent seat and disclose sealing limits. |
 | 14 Lead attention dilution | Detours, lost decisions and dependencies | Which question needs project context? Use advisory/Supervisor synthesis and concise rulings. |
 | 15 Skill pollution | Loaded tools/skills versus assignment | Which skill fits authority? Macro with Lead, observation with Supervisor, micro with Peer. |

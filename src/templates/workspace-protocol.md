@@ -26,20 +26,19 @@ neither resolves.
 
 ## Workflow choice
 
-Lead chooses the smallest useful method from outcome, uncertainty and risk.
-Record the choice/reason and what would change it; reassess before affected
+Lead plans each work item first with ak-plan --tdd (the skill picks the mode);
+the smallest useful method follows from outcome, uncertainty and risk. Record the choice/reason and what would change it; reassess before affected
 work grows. These paths can combine and adapt without widening phase grants:
 
 | Outcome | Method and completion |
 |---|---|
-| Clear reversible change with clear verification, no authority/delegation/lifecycle/integrity change | Lean: short inline brief/formation → one authorized writer's edit/check loop → paused stable candidate, actual proof and in-session handback → Lead inspection/Gate/verdict. Peer is default; direct Lead writes need the grant below. No mandatory plan/report files. A failed premise/prerequisite goes to its owner. |
+| Clear reversible change with clear verification, no authority/delegation/lifecycle/integrity change | Lean: short inline brief/formation → one authorized writer's edit/check loop → paused stable candidate, actual proof and in-session handback → Lead inspection/Gate/verdict. Peer is default; direct Lead writes need the grant below. Small work still gets a plan (ak-plan --tdd, the skill picks the mode) and a PlanReviewer. A failed premise/prerequisite goes to its owner. |
 | Coherent behavior with open acceptance/contract or coordinated parts | Feature: settle acceptance and the contract needed by each slice → owner/base/dependency/readiness map → build → authorized single-owner integration → Gate on the integrated outcome. Slice approvals do not accept integration. |
 | State/data movement, phased rollout or hard-to-reverse recovery | Transition: inventory/invariants and data owner → runbook/preflight/rehearsal/recovery → Gate on preparation → separate execution checkpoint/grant for the accepted candidate/environment/window/backup → receipts and reconciled post-state → outcome verdict/Delivery. Without recovery, decide that limitation before execution; invariant failure stops it. Script exit 0 and pre-execution ACCEPT prove no reconciled outcome. |
 | Cause, evidence or a choice among options | Investigation: bounded question/sufficiency/experiment scope → sources, observations, rejected hypotheses and limits → recommendation/counterargument/reversal conditions when asked → Gate/verdict on the conclusion. Experiments need write scope; a cause grants no repair. Insufficient evidence can be a valid bounded conclusion. |
 
 Route undecided premises/contracts to investigation before tests pin them.
-For cross-module ownership/lifecycle/migration/security uncertainty, use a
-read-only Architect before foundational implementation; independent design or
+For cross-module ownership/lifecycle/migration/security uncertainty, independent design or
 sealed council addresses costly choices/disagreement under installed rules.
 A large disruptive dependency needs its own bounded contract/handback and
 integration owner. Lean leaves its tiny procedure when it needs another
@@ -54,6 +53,7 @@ Review triggers:
 - Acceptance established checks cannot sufficiently prove, uncertain writer
   proof, or explicit Human/assignment review.
 - Engineer (`balanced`) changes require Reviewer (`cross-provider`, `crossProvider: true`), never `fast`.
+- A plan needs a PlanReviewer (`cross-provider`) before implementation.
 
 Record the reasoned review selection before the candidate round under installed
 references/review-gates.md: minimum sufficient independent mandates for
@@ -89,7 +89,7 @@ installed monitoring.md, with task-specific owner/cadence/expiry/stop.
 | Additional Human decisions | None recorded; reserved Human decisions pause dependent work and never default to Lead |
 | Assignment and execution | Human/Supervisor route; per-task repo/base/remote, write scopes, environments and phase grants |
 | Capacity and isolation | Before concurrency: writer/reviewer limits, merge-safe scopes/resources, actual paths/dependencies, integration owner and candidate freeze; then choose shared checkout or isolation |
-| Direct Lead write grant | None by default; Human may specify clear reversible scope, proof/review bounds here or in an assignment |
+| Direct Lead write grant | None by default; Human may specify clear reversible scope, proof/review bounds here or in an assignment. The Lead's own ak-plan plan files under plans/ need no grant |
 | Shared-state execution | Per Transition: executor/environment/window, rehearsal, backup/recovery and reconciliation evidence |
 | Work state | Current desk projection for admitted operations when used; authorized brief/checkpoint for semantic decisions or ordinary work |
 | Delivery/completion | Granted actor, artifact/destination, receipt and completion point per assignment |

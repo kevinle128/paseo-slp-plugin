@@ -9,7 +9,6 @@ dispositions imply no fixed model.
 slp_seat_create resolves slp-lead, refreshes providers, revalidates before
 create/delivery and observes the runtime. Supervisor child formation uses
 CLI compatibility; Supervisor can still form Lead through the desk.
-Saved profiles select neither Peer pools nor Jev.
 Use common policy's once-per-session route verification. If PASEO_AGENT_ID is
 unavailable, slp_status({}) supplies identity/workspace for one bounded host lookup;
 record missing parent/report metadata as a gap.
@@ -18,7 +17,7 @@ Compatibility/unbound hosts: prepare role/repository/workspaceId/assignment
 and optional taskLabel. prepare --live --emit create --paseo-home <verified-home>
 resolves saved profiles against fresh providers and emits arguments only.
 Use prepare --schema. Preserve supplied live arrays verbatim or
-use inventoryFile; inline providers win. --emit create validates; --check diagnoses
+use inventoryFile. --emit create validates; --check diagnoses
 rejection, not a required second pass. Verify settings/parent/placement.
 Profile/option pins precede protocol agent_mode; unresolved mode needs Human.
 Missing profiles/unavailable providers block; configured inventory proves no live
@@ -46,7 +45,7 @@ against fresh host providers before effects; eligibility proves no suitability/q
 Catalog hash, eligibility and Jev receipts must also be fresh.
 
 V2: follow pool policy/selectionGuidance and preset hints.
-Default: Engineer=`balanced`, Reviewer=`cross-provider` (`crossProvider: true`), no `fast`.
+Default: Engineer=`balanced`, Reviewer/PlanReviewer=`cross-provider` (`crossProvider: true`), no `fast`.
 Pick smallest sufficient capability/effort; record
 uncertainty or verification difficulty justifying stronger choices.
 Task labels, brief length, names/order/origin/disposition imply no tier.

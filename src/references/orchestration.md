@@ -1,8 +1,7 @@
 # Project orchestration
 
 Use for framing, topology, session continuity, design reconciliation,
-dependencies and integration. The effective protocol chooses repository
-thresholds/methods; the assignment controls scope and authority.
+dependencies and integration.
 
 ## Frame and maintain state
 
@@ -10,8 +9,7 @@ For an open anchoring/premise/challenge question in a brief, follow-up or
 correction, read references/peer-tactics.md. Read relevant repository evidence
 before delegation. Establish outcome, acceptance, constraints, assumptions/unknowns,
 ownership/exclusions, dependencies and proof. Keep moving writer ownership separate
-from module/state ownership. Expose missing framing before representation changes;
-file/API plans stay provisional.
+from module/state ownership. Expose missing framing before representation changes.
 
 Bounded means finishable within one Peer's context. Estimate update rounds/comments,
 flows/screens, touched files and the provider's context window against required
@@ -35,7 +33,7 @@ Start with the smallest topology that supplies the required judgment:
 | Need | Starting shape |
 |---|---|
 | Implementation fitting one Peer context | One Peer Engineer per dependency slice; direct Lead writes require delegation's explicit grant. |
-| Open ownership/lifecycle/contract | Read-only Architect reconstructs boundaries; Lead settles the contract needed by the slice from sources before implementation and sends unsourced parts to Human. |
+| Every work item | Lead plan → cross-provider PlanReviewer → Engineer on the agreed phase file; Lead settles the contract needed by the slice from sources. |
 | Plausible alternative foundations or costly lock-in | Independent design lenses or sealed council. |
 | Large disruptive dependency | Bounded Peer/lane or dependency Lead, with separate contract, proof and handback. |
 
@@ -58,10 +56,8 @@ outcome boundary or grant a reuse exception. Classify from brief/outcome and
 authority; grantRef is a claim, not authenticated Human authority. Different
 outcomes are fresh-by-default unless an explicit Human exception applies.
 
-Send authorized corrections to the same write owner. Continue the same
-independent Reviewer for its new stable candidate, changes and prior findings;
-require current closure and regression evidence. Prior approval never
-transfers. An Engineer cannot independently review its own changes.
+Send authorized corrections to the same write owner; re-review follows
+review-gates.md. Prior approval never transfers. An Engineer cannot independently review its own changes.
 Before reuse, verify ID, owner/parent, scope, availability, authority,
 independence and current runtime against routing policy. Continue only a
 verified team child; observation of standalone work creates no adoption.
@@ -84,8 +80,9 @@ processes/descendants/resources stopped.
 
 ## Independent design
 
-Give fresh sessions neutral problem/evidence/constraints and distinct
-questions before the Lead's preferred answer. For sealed work, collect every
+The PlanReviewer is the independent lens on a plan. Give fresh sessions
+neutral problem/evidence/constraints and distinct questions before the Lead's
+preferred answer. For sealed work, collect every
 report before exposing conclusions across seats. Forked reasoning is not
 independence; record leaks and restore the required judgment without claiming
 contaminated work is sealed.
@@ -149,6 +146,4 @@ approval do not prove an untested system outcome; Human owns subjective and
 reserved trade-offs. Record ACCEPT/CHANGES_REQUESTED/BLOCKED, current
 candidate, proof and risks. Use slp_task_rule for queue rulings when applicable,
 without treating qualification as the project verdict.
-Delivery and resource settlement use their own grants and completion;
-monitoring.md/report-records.md own those procedures. Open rework keeps
-Session continuity; a continuing lane does not keep a settled task open.
+

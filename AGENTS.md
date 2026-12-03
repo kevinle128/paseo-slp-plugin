@@ -11,8 +11,8 @@ do not copy them here.
 
 For this repository, delegate through inspectable Paseo agents: bound Lead/Peer
 formation uses `slp_seat_create`; stock seats and compatibility use `create_agent`.
-The Human can inspect and chat with each agent. Codex internal sub-agents are disabled; do not
-use native spawn/delegation tools, including when a skill requests sub-agents.
+The Human can inspect and chat with each agent. Native subagents may act for the
+calling seat inside its own write scope; they are not a way to give work to another seat.
 
 Keep one writer per moving scope and preserve unrelated work. Report exact
 artifacts and actual checks on a stable candidate; local checks are not E2E
