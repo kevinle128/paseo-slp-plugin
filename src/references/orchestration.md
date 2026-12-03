@@ -35,7 +35,7 @@ Start with the smallest topology that supplies the required judgment:
 | Need | Starting shape |
 |---|---|
 | Implementation fitting one Peer context | One Peer Engineer per dependency slice; direct Lead writes require delegation's explicit grant. |
-| Open ownership/lifecycle/contract | Read-only Architect reconstructs boundaries; Lead decides the contract needed by the slice before implementation. |
+| Open ownership/lifecycle/contract | Read-only Architect reconstructs boundaries; Lead settles the contract needed by the slice from sources before implementation and sends unsourced parts to Human. |
 | Plausible alternative foundations or costly lock-in | Independent design lenses or sealed council. |
 | Large disruptive dependency | Bounded Peer/lane or dependency Lead, with separate contract, proof and handback. |
 
@@ -92,8 +92,8 @@ contaminated work is sealed.
 Verify decision-changing propositions and use bounded cross-challenge where
 needed. Apply the task's effort/stop bounds; additional seats or votes create
 no authority. Lead records one decision with evidence, alternatives, strongest
-counterargument, reversal conditions and risks. Escalate owner-only product,
-cost or irreversible decisions. Start a slice when its needed contract is
+counterargument, reversal conditions and risks. Escalate owner-only requirement,
+business-rule, architecture, product, cost or irreversible decisions. Start a slice when its needed contract is
 decided; future unknowns need not all be solved.
 
 ## Ownership, isolation and integration

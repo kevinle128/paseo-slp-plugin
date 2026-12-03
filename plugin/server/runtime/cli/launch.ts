@@ -158,6 +158,46 @@ function agentMode(repository: string) {
   return value === '' ? null : value;
 }
 
+// Human rulings and architecture rules live in the protocol's `## Binding rules`
+// section. Peers never read the protocol, so every seat's assignment carries the
+// section verbatim; a seat cannot follow a rule that only its Lead remembers.
+// Sections end at the next level-2 heading outside a code fence; repeated
+// sections are joined. A table counts only through data rows that are not
+// placeholders (cells of dashes, em dashes or "None recorded"); a section with
+// no table is carried as prose. Absent file or no carried content yield null.
+export const BINDING_RULES_MAX_CHARS = 16_384;
+const PLACEHOLDER_CELL = /^(?:|[—–-]+|none recorded|none)$/i;
+const TABLE_SEPARATOR = /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?$/;
+export function bindingRules(repository: string) {
+  const file = join(repository, '.paseo-slp', 'workspace-protocol.md');
+  let text;
+  try { text = readFileSync(file, 'utf8'); }
+  catch { return null; }
+  const sections: string[][] = [];
+  let current: string[] | null = null;
+  let fenced = false;
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+    if (!fenced && /^## /.test(line)) {
+      current = /^## Binding rules[ \t]*$/.test(line) ? [] : null;
+      if (current) sections.push(current);
+      continue;
+    }
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    current?.push(line);
+  }
+  const carried = sections.map(lines => lines.join('\n').trim()).filter(section => {
+    const rows = section.split('\n').map(line => line.trim()).filter(line => line.startsWith('|'));
+    if (rows.length === 0) return section.length > 0;
+    const data = rows.filter((row, index) => !TABLE_SEPARATOR.test(row) && !(index === 0 && TABLE_SEPARATOR.test(rows[1] ?? '')));
+    return data.some(row => row.replace(/^\||\|$/g, '').split('|').some(cell => !PLACEHOLDER_CELL.test(cell.trim())));
+  });
+  if (!carried.length) return null;
+  const section = carried.join('\n\n');
+  return section.length > BINDING_RULES_MAX_CHARS
+    ? `The section exceeds ${BINDING_RULES_MAX_CHARS} characters; read "## Binding rules" in ${file} in full before any decision.`
+    : section;
+}
+
 // modeId provenance, emitted on every plan: `binding` for an explicit
 // request.binding, `bundle` for the saved-profile or catalog-option pin,
 // `agent_mode` for the protocol frontmatter fallback, `none` when nothing
@@ -275,10 +315,14 @@ function plan(root: string, request: LaunchRequest, packet: HandoffPacket | null
   const prepared = prepareInputs(request, undefined, context) as ReturnType<typeof prepareInputs> & ResolvedBinding;
   const { role, disposition, assignmentSelection, binding, routing, bindingSource } = prepared;
   request = prepared.request;
+  const rulesRepository = context?.protocolRepository ?? request.repository;
+  const rules = bindingRules(rulesRepository);
   const assignment = `Repository: ${request.repository}\nWorkspace ID: ${request.workspaceId}\n`
     + (context ? `Routing/protocol repository: ${context.routingRepository}\n`
       + (context.protocolPinned === true && orchestrates(role) ? `Use ${context.protocolRepository}/.paseo-slp/workspace-protocol.md for the source protocol; execute this assignment in ${request.repository}.\n` : '') : '')
-    + `${disposition ? `Disposition: ${disposition}\n` : ''}${request.assignment}`
+    + `${disposition ? `Disposition: ${disposition}\n` : ''}`
+    + (rules ? `Binding rules (verbatim from ${join(rulesRepository, '.paseo-slp', 'workspace-protocol.md')}; they bind this seat and override a conflicting Lead or Supervisor brief; a newer verbatim Human quote overrides an older row):\n${rules}\nEnd of binding rules.\n` : '')
+    + request.assignment
     + assignmentCarrier(assignmentSelection);
   // Surface the intended mode once, at plan level, with its provenance: an
   // unresolved mode would silently fall back to the caller's default at

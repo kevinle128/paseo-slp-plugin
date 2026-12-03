@@ -82,6 +82,56 @@ test('agent_mode frontmatter is the declared mode fallback — emitted, sourced 
   assert.deepEqual(none.warnings, [NO_MODE_WARNING]);
 });
 
+test('protocol Binding rules reach every seat assignment verbatim, Peer included', t => {
+  const { dir, installed } = fixture(t);
+  const route = catalogFixture(dir);
+  const protocolFile = join(dir, '.paseo-slp', 'workspace-protocol.md');
+  const seat = (role, context) => launchPlan(installed, role === 'peer'
+    ? { ...request, repository: dir, role, providers, route }
+    : { ...request, repository: dir, role, binding: piBinding }, context).create.initialPrompt;
+  const header = `Binding rules (verbatim from ${protocolFile};`;
+  const carries = text => text.includes(header);
+  // No protocol, and the template's placeholder-only table, add nothing.
+  assert.ok(!carries(seat('peer')));
+  const table = rows => `## Binding rules\n\nRules that bind every seat.\n\n| Rule | Source | Decided by / date |\n|---|---|---|\n${rows}\n`;
+  for (const rows of ['| — | — | — |', '| - | None recorded | - |', '']) {
+    writeFileSync(protocolFile, `# Protocol\n\n${table(rows)}\n## Gate\n\nReview.\n`);
+    assert.ok(!carries(seat('peer')), `placeholder rows ${JSON.stringify(rows)} add nothing`);
+  }
+  const rule = '| Core services never call each other; only usecase services do. | «core service không được gọi chéo» | Human 2026-12-03 |';
+  writeFileSync(protocolFile, `# Protocol\n\n${table(rule)}\n## Gate\n\nReview text.\n`);
+  for (const role of ['supervisor', 'lead', 'peer']) {
+    const text = seat(role);
+    assert.ok(carries(text), `${role} carries the rules`);
+    assert.ok(text.includes(rule), 'rule row is carried verbatim');
+    assert.ok(text.indexOf(rule) < text.indexOf(request.assignment), 'rules precede the assignment text');
+    assert.ok(!text.includes('Review text.'), 'the next section is not carried');
+  }
+  // CRLF files, a section at end of file, and a level-2 heading inside a code fence.
+  writeFileSync(protocolFile, `# Protocol\r\n\r\n${table(rule).replaceAll('\n', '\r\n')}`);
+  assert.ok(seat('peer').includes(rule) && !seat('peer').includes('\r'));
+  const fenced = `${table(rule)}\n\`\`\`text\n## not a heading\n\`\`\`\n| Second rule | path/a.md:3 | Human |\n`;
+  writeFileSync(protocolFile, `# Protocol\n\n${fenced}\n## Gate\n`);
+  assert.ok(seat('peer').includes('| Second rule | path/a.md:3 | Human |'), 'a fenced heading does not end the section');
+  // Prose rules without a table, and a second section after a placeholder one, are carried.
+  writeFileSync(protocolFile, `# Protocol\n\n## Binding rules\n\nNever add an outbox.\n\n## Gate\n`);
+  assert.ok(seat('peer').includes('Never add an outbox.'));
+  writeFileSync(protocolFile, `# Protocol\n\n${table('| — | — | — |')}\n## Gate\n\n${table(rule)}`);
+  assert.ok(seat('peer').includes(rule), 'a later real section is not hidden by an earlier placeholder one');
+  // A trusted context reads the rules from the protocol repository, not the execution repository.
+  const source = join(dir, 'source');
+  mkdirSync(join(source, '.paseo-slp'), { recursive: true });
+  writeFileSync(join(source, '.paseo-slp', 'workspace-protocol.md'), `# Protocol\n\n${table('| Source repo rule | x.md:1 | Human |')}`);
+  const pinned = seat('lead', { routingRepository: dir, protocolRepository: source, protocolPinned: true });
+  assert.ok(pinned.includes('| Source repo rule | x.md:1 | Human |') && !pinned.includes(rule));
+  assert.ok(pinned.includes(`verbatim from ${join(source, '.paseo-slp', 'workspace-protocol.md')}`));
+  // An oversized section is replaced by a pointer to the file, never truncated.
+  writeFileSync(protocolFile, `# Protocol\n\n${table(`${rule}\n`.repeat(200))}`);
+  const pointed = seat('peer');
+  assert.ok(!pointed.includes(rule));
+  assert.match(pointed, /exceeds 16384 characters; read "## Binding rules" in .*workspace-protocol\.md in full/);
+});
+
 test('prepare on a non-installed root names the root and the installed CLI, never raw ENOENT', t => {
   const { dir, installed } = fixture(t);
   // dir itself has no installed.json — the same failure a source checkout hits.

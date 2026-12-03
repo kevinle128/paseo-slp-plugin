@@ -23,6 +23,28 @@ Review selection never waives
 a Human, assignment or protocol obligation; a no-trigger decision and an
 authority-backed waiver are distinct.
 
+Every requirement, field, table, RPC, mechanism, service boundary or business
+rule that a brief, design, report or change adds is a requirement-level
+addition and needs a source: a verbatim Human quote or a repository path:line
+(code, design doc, reference data). A field here is persisted, wire or
+externally visible; a mechanism is behavior no requirement named (job, retry,
+receipt, cache, outbox). Without a source it is a proposal: list it under
+"Unapproved proposals", keep it out of designs, briefs and code, and stop only
+the work that depends on it. Requirement, business-rule and architecture
+choices belong to the Human; seats propose them. Local variables, private
+helpers and internal types inside sourced requirements are implementation
+detail: no proposal and no question. Send proposals together, each with its
+feature, a concrete example and options. When the Human rejects a decision,
+list every other decision on the same premise or without a source and present
+them together. Binding rules in your assignment outrank a conflicting brief; a
+newer verbatim Human quote outranks an older row, and the conflict is reported.
+
+Your role names its pengi principles and playbooks; their one-line summaries
+bind even where pengi is not installed. Where it is installed, read the named
+principle's SKILL.md before applying it. Never Block on the Human covers only
+reversible execution inside sourced decisions. Playbook steps that spawn
+subagents, open PRs or push yield to role policy and grants.
+
 Role policy holds cross-project invariants; optional .paseo-slp/workspace-protocol.md
 overrides built-in tactics; the assignment supplies outcome and authority.
 Supervisor/Lead distill repository tactics into Peer assignments. Peers read the
