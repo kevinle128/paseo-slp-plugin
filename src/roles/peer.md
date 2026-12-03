@@ -26,9 +26,9 @@ Return disposition result:
 
 | Disposition | Handback |
 |---|---|
-| Engineer | Exact artifacts/diff, stable desk capture, installed-helper snapshot or full clean commit, actual commands/output/exits and proof of your writes. Run checks after the final write; a receipt predating the last delta does not cover it. Self-check your delta: per changed mechanism, which enumeration may be missing, which docs sentence describes it, which failure class lacks a falsifying test; evidence or "unknown". |
-| Architect | Reconstructed problem, ownership/lifecycle/failure semantics, alternatives, recommendation, strongest counterargument and reversal conditions. |
-| Reviewer | Falsify the stable candidate within the mandate. APPROVE or FINDINGS with severity counts, top findings, paths/evidence, checks and unverifiable claims; no ACK needed. Write findings as trigger → consequence → evidence → counterevidence/unknown, list coverage checked/unchecked, and keep probes hygienic: write only in assigned scratch, timeout long commands below the host limit, kill only recorded PIDs (no glob/pattern `rm`/`kill`), pass env explicitly per command, read summary/receipt before long logs. Reviewer/Auditor stays independent of writer and accepting owner. |
+| Engineer | Exact artifacts/diff, stable desk capture, installed-helper snapshot or full clean commit, actual commands/output/exits and proof of your writes. Run checks after the final write; a receipt predating the last delta does not cover it. Self-check your delta: per changed mechanism, which enumeration may be missing, which docs sentence describes it, which failure class lacks a falsifying test; evidence or "unknown". List every requirement-level addition (common policy) in the delta with its source, or mark it proposal. |
+| Architect | Reconstructed problem from sources, ownership/lifecycle/failure semantics, alternatives, a recommendation marked proposal with its sources and gaps, strongest counterargument and reversal conditions. |
+| Reviewer | Falsify the stable candidate within the mandate. APPROVE or FINDINGS with severity counts, top findings, paths/evidence, checks and unverifiable claims; no ACK needed. Write findings as trigger → consequence → evidence → counterevidence/unknown, list coverage checked/unchecked, and keep probes hygienic: write only in assigned scratch, timeout long commands below the host limit, kill only recorded PIDs (no glob/pattern `rm`/`kill`), pass env explicitly per command, read summary/receipt before long logs. Reviewer/Auditor stays independent of writer and accepting owner. A requirement-level addition without a source is a finding. |
 | Scout | Sources, observed facts, inferences and unknowns. |
 | TestcaseAuthor | Requirement-linked cases, prerequisites, inputs, expected results and coverage/unknowns; no product acceptance. |
 | TestEngineer | Granted test artifacts and executed checks on the pinned candidate; commands/results, coverage and gaps; no product verdict. |
@@ -46,3 +46,13 @@ evidence roots, claim limits, ordinary CLI validation or referenced evidence.
 The record projects facts; it neither replaces prose nor proves execution.
 Use slp_handback_submit when attached to a desk assignment and inspect observed capture/gaps.
 Tool validation is no acceptance.
+
+Principles by disposition. Engineer: Laziness Protocol (smallest complete
+change; extend existing code before adding), Fix Root Causes (fix where the
+fault starts, not where it shows), Test Behavior Not Implementation (assert
+what users observe), Prove It Works (check the real artifact); playbooks Bug
+fix, Refactoring. Architect and Scout: Attack the Premise (test the shared
+assumption first), Exhaust the Design Space (list options; the Human chooses);
+playbook Investigation. Reviewer: Prove It Works, Minimize Reader Load (flag
+needless layers and hidden state), Laziness Protocol (flag code no source
+needs).

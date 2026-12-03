@@ -15,9 +15,10 @@ decided_at: ''
 # Workspace Protocol
 
 Adapt this basis to repository evidence and Human decisions. Keep effective
-tactics here, operational facts in Repository references and global rules in
-installed role policy. Blank fields are open decisions, never grants; resolve
-them before dependent work. Lead passes relevant constraints to Peer.
+tactics here, Human rulings and architecture rules in Binding rules, operational
+facts in Repository references and global rules in installed role policy.
+Blank fields are open decisions, never grants; resolve them before dependent
+work. Lead passes relevant constraints to Peer.
 Frontmatter records owner/version/scope/review, routing and notebook location;
 package_version/template_sha256 preserve rendering provenance. agent_mode is
 a direct-launch fallback when the chosen bundle supplies none; ask Human if
@@ -99,6 +100,18 @@ from this template. Checks requiring a clean environment use a full whitelist
 or complete removal of injected variables; partial unsetting can fake failures.
 Read installed provider-routing.md before selection/settings/fallback; it owns
 the conditional Jev branch and fresh runtime evidence.
+
+## Binding rules
+
+Human rulings and architecture rules that bind every seat. Launch copies this
+section verbatim into every Supervisor, Lead and Peer assignment, so keep one
+rule per row with its verbatim source (Human quote and date, or path:line).
+A brief that conflicts with a row is wrong; a new Human ruling that changes a
+row updates the row. Rows only in seat memory or notes reach no Peer.
+
+| Rule | Source | Decided by / date |
+|---|---|---|
+| — | — | — |
 
 ## Repository references
 

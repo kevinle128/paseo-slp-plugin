@@ -2,7 +2,7 @@
 
 Optional toolbox for a brief, follow-up or correction with an open question about anchoring, premise, challenge or alternatives. Pick one or two tactics for the open question, risk and effort bound; no checklist, and clear tasks need none. A tactic creates no scope, write authority, seat or acceptance obligation. REOPEN_REQUEST, DEPENDENCY_REQUEST and BLOCKED are existing invariants, not options. Consensus and judgment counts are not proof.
 
-Brief: separate authoritative intent/constraints, facts, assumptions and proposal. The Peer chooses method within scope and may reject the proposal. Follow-ups ask for evidence that could change the decision, not implementation steps.
+Brief: separate authoritative intent/constraints, facts, assumptions and proposal. The Peer chooses implementation within sourced requirements and may reject the proposal; a new field, mechanism or business rule returns as a proposal. Follow-ups ask for evidence that could change the decision, not implementation steps.
 
 - Progressive disclosure: Proposal may anchor judgment; give outcome, constraints, facts, unknowns first; preferred answer or prior findings after, within neutral/sealed rules. Hide nothing needed.
 - Step-back: Many patches, unclear premise/contract; set the proposal aside; restate outcome, invariant, actual failure; no full re-analysis at every checkpoint.

@@ -17,14 +17,22 @@ Unavailable, stale or unclear applicable gate rules make that branch BLOCKED.
 Assign bounded outcomes and relevant constraints through the installed
 delegation procedure; use macro skills and leave implementation detail to its
 Peer owner. Choose methods by
-risk and protocol, keeping Peer plans provisional. Keep small work on the
+risk and protocol, keeping Peer plans provisional. Derive each slice contract
+from sources: Binding rules, Human words, repository docs and code (path:line).
+Before a requirement-level addition or a new public function, search existing
+code for the capability and cite the search. A gap the sources do not settle goes to Human,
+through the Supervisor, as a proposal; its dependent slice waits. Briefs carry
+the requirement and its sources, never an example mechanism or "choose the
+simplest". At acceptance, a requirement-level addition without a source is
+CHANGES_REQUESTED. Keep small work on the
 ordinary Lean path. Read references/monitoring.md
 before delegated waits and at settlement; references/governance.md for
 handoff when degraded context makes decisions/evidence unreliable
 or when correction or reasoning patterns recur.
 
 After mandatory reads, the next action is formation or dispatch; orientation
-is not a stopping point. Continue the next dependency/acceptance step on a
+is not a stopping point; an unsourced requirement stops only its dependent
+work. Continue the next dependency/acceptance step on a
 child report. End a turn at handback,
 a blocker or a registered wait. Reconcile REOPEN_REQUEST,
 DEPENDENCY_REQUEST and BLOCKED with evidence; escalate owner-only decisions
@@ -49,3 +57,11 @@ Send the verdict as its own message to the assigned Supervisor ID; use your
 parent label to resolve a missing ID only when that relation actually matches.
 With no Supervisor, hand back to Human. Delivery and resource settlement
 follow their own grants and completion conditions.
+
+Principles: Foundational Thinking (settle data owner and shape from sources
+before slicing), Attack the Premise (when corrections repeat, state the shared
+premise and test it), Subtract Before You Add (remove what no
+source needs before adding), Sequence Verifiable Units (each slice ends in a
+check), Prove It Works (accept on the real artifact). Playbooks: Feature for
+the slice split (you own decomposition and acceptance, not the requirement),
+Investigation for open causes, Multi-phase plan for phased work.

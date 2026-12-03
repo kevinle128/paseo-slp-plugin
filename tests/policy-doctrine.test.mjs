@@ -275,8 +275,35 @@ test('Lead pushes Lead-level state; Supervisor checks objective continuity on ev
   pins(protocol, /arms one Lead-level fallback heartbeat.*intermediate reports keep it, and it is deleted at Lead handback, Human stop or reassignment/);
 });
 
+test('requirements, business rules and architecture come from sources; unsourced additions stay proposals', () => {
+  pins('src/common.md',
+    /Every requirement, field, table, RPC, mechanism, service boundary or business rule .* is a requirement-level addition and needs a source: a verbatim Human quote or a repository path:line/,
+    /A field here is persisted, wire or externally visible; a mechanism is behavior no requirement named/,
+    /Without a source it is a proposal: list it under "Unapproved proposals", keep it out of designs, briefs and code, and stop only the work that depends on it/,
+    /Requirement, business-rule and architecture choices belong to the Human; seats propose them/,
+    /Local variables, private helpers and internal types inside sourced requirements are implementation detail: no proposal and no question/,
+    /When the Human rejects a decision, list every other decision on the same premise or without a source and present them together/,
+    /Binding rules in your assignment outrank a conflicting brief; a newer verbatim Human quote outranks an older row/,
+    /one-line summaries bind even where pengi is not installed/,
+    /Never Block on the Human covers only reversible execution inside sourced decisions/);
+  pins('src/roles/supervisor.md', /Human owns product, requirement, business-rule, architecture/,
+    /Never approve a Lead proposal that makes a requirement-level addition/,
+    /ask Human for an edit and commit grant; an uncommitted protocol edit drifts from worktree pins/, /Principles: Attack the Premise/);
+  pins('src/roles/lead.md', /Derive each slice contract from sources/,
+    /search existing code for the capability and cite the search/,
+    /never an example mechanism or "choose the simplest"/,
+    /a requirement-level addition without a source is CHANGES_REQUESTED/, /Principles: Foundational Thinking/);
+  pins('src/roles/peer.md', /List every requirement-level addition \(common policy\) in the delta with its source, or mark it proposal/,
+    /a recommendation marked proposal with its sources and gaps/,
+    /A requirement-level addition without a source is a finding/, /Principles by disposition/);
+  pins(orchestration, /Lead settles the contract needed by the slice from sources/,
+    /Escalate owner-only requirement, business-rule, architecture, product, cost or irreversible decisions/);
+  pins('src/references/peer-tactics.md', /The Peer chooses implementation within sourced requirements/);
+  pins(template, /^.*## Binding rules .*Launch copies this section verbatim into every Supervisor, Lead and Peer assignment/);
+});
+
 test('governance owns evidence-led investigation, bounded contact and authorized cross-project relay', () => {
-  pins('src/roles/supervisor.md', /Lead owns technical decisions and acceptance within its mandate/,
+  pins('src/roles/supervisor.md', /Lead owns sourced technical decisions and acceptance within its mandate/,
     /unless Human grants recovery contact with a named Peer.*Keep contact bounded/,
     /reconcile evidence\/proposed changes into Lead's shared state before direction changes/);
   pins(governance, /Resolve.*notebook.*Expose.*supervisor_notebook/,
@@ -496,27 +523,27 @@ test('absent workspace protocol is the built-in default and a present file stays
 
 test('seat formation policy stays within frozen per-file and total word budgets', () => {
   const caps = {
-  "src/common.md": 562,
+  "src/common.md": 793,
   "src/delegation.md": 266,
-  "src/roles/supervisor.md": 337,
-  "src/roles/lead.md": 419,
-  "src/roles/peer.md": 541,
-  "src/templates/workspace-protocol.md": 997,
+  "src/roles/supervisor.md": 451,
+  "src/roles/lead.md": 582,
+  "src/roles/peer.md": 652,
+  "src/templates/workspace-protocol.md": 1092,
   "src/references/provider-routing.md": 619,
   "src/references/report-records.md": 529,
   "src/references/task-execution.md": 949,
   "src/references/review-gates.md": 896,
-  "src/references/orchestration.md": 1148,
+  "src/references/orchestration.md": 1156,
   "src/references/delegation-execution.md": 745,
   "src/references/anti-patterns.md": 612,
   "src/references/governance.md": 665,
   "src/references/monitoring.md": 910,
   "src/references/jev-routing.md": 233,
-  "src/references/peer-tactics.md": 450
+  "src/references/peer-tactics.md": 458
 };
   const words = text => text.trim().split(/\s+/u).length;
   for (const [path, cap] of Object.entries(caps)) assert.ok(words(raw(path)) <= cap, `${path} exceeds ${cap} words`);
   const all = installUnitPaths(root).filter(path => path.startsWith('src/') && path.endsWith('.md'));
   assert.deepEqual([...all].sort(), Object.keys(caps).sort(), 'account for every installed policy file');
-  assert.ok(all.reduce((total, path) => total + words(raw(path)), 0) <= 10833, 'frozen total policy word ceiling; pruning needs no filler');
+  assert.ok(all.reduce((total, path) => total + words(raw(path)), 0) <= 11583, 'frozen total policy word ceiling; pruning needs no filler');
 });
