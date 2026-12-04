@@ -169,6 +169,7 @@ test('spawnKit carries role-scoped approximate MCP tool signatures', t => {
     assert.match(plan.spawnKit.note, /ordinary Peer: start slp_seat_create with runtime\/selection omitted/);
     assert.match(plan.spawnKit.note, /returned choices use selection.optionId, plus selection.thinkingOptionId when that option has multiple eligible pairs \(null for runtime default\); full runtime is compatibility with complete receipts/);
     assert.deepEqual(plan.spawnKit.tools.map(tool => tool.split('(')[0]), orchestrating);
+    assert.match(plan.spawnKit.tools[1], /routingRequirements\?: \{ crossProvider\?: boolean, referenceAgentId\?: string \}/);
     assert.match(plan.spawnKit.tools[5], /labels\?: object/);
     for (const tool of plan.spawnKit.tools) assert.match(tool, /^[a-z_]+\([^)]*\)$/);
     // The carrier: create_agent transmits only initialPrompt, so the kit must

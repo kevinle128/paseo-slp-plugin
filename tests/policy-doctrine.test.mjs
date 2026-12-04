@@ -546,7 +546,7 @@ test('Lead writes the full plan first and a PlanReviewer agrees before any Peer 
     /Plan files are your own ak-plan output; every other write follows the direct Lead write rule/,
     /Skill steps that ask the user, stop for a choice, journal or suggest \/ak-cook yield; send its questions through the Supervisor escalation below/,
     /Give no Peer Engineer work before the plan is agreed/,
-    /form a PlanReviewer Peer \(slp_seat_create: selection\.optionId of the pool's cross-provider option, routingRequirements\.crossProvider true, referenceAgentId = you; never a runtime pin; no eligible option is BLOCKED, reported to the Supervisor\)/,
+    /form a PlanReviewer Peer \(slp_seat_create disposition="PlanReviewer", no runtime pin: v2 omits selection first with routingRequirements=\{crossProvider:true,referenceAgentId:<you>\}, adding selection on selection-required; v1 uses cross-provider selection\.optionId without routingRequirements; none eligible is BLOCKED to Supervisor\)/,
     /the same PlanReviewer re-reviews/,
     /A finding you reject that the PlanReviewer keeps is a disagreement: put it to the Supervisor for the Human, or to the Human directly when no Supervisor is assigned/,
     /absolute path and sha256 of its phase file of the agreed plan.*Binding rules, not a rewrite/,
@@ -600,10 +600,10 @@ test('PlanReviewer runs the plan red-team and Peers implement and review against
   assert.doesNotMatch(read(protocol), /architecture judgment/);
   assert.doesNotMatch(read('plugin/server/runtime/cli/launch.ts'), /engineer, architect|engineer \| architect/);
   assert.match(read('plugin/server/runtime/cli/launch.ts'), /planreviewer/);
-  for (const path of ['src/common.md', 'src/delegation.md', 'src/roles/lead.md', 'src/roles/supervisor.md', orchestration, review, governance, monitoring, desk])
+  for (const path of [...installUnitPaths(root).filter(p => p.startsWith('src/') && p.endsWith('.md')), 'plugin/OVERVIEW.md'])
     assert.doesNotMatch(read(path), /\bArchitect\b/, path);
   assert.deepEqual(scenarios.filter(item => /Architect/.test(`${item.id} ${item.trigger}`)), []);
-  assert.ok(scenarios.some(item => item.id === 'plan-review' && /PlanReviewer/.test(item.trigger)));
+  assert.ok(scenarios.some(item => item.id === 'plan-review' && /PlanReviewer/.test(item.trigger) && /if PlanReviewer returns FINDINGS, Lead revises/.test(item.assertions[0])));
 });
 
 test('absent workspace protocol is the built-in default and a present file stays opt-in', () => {

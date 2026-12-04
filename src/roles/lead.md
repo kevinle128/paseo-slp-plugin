@@ -41,10 +41,11 @@ stop for a choice, journal or suggest /ak-cook yield; send its questions
 through the Supervisor escalation below. Give no Peer Engineer work before the plan is
 agreed.
 
-When the skill finishes, form a PlanReviewer Peer (slp_seat_create:
-selection.optionId of the pool's cross-provider option,
-routingRequirements.crossProvider true, referenceAgentId = you; never a
-runtime pin; no eligible option is BLOCKED, reported to the Supervisor) and
+After planning, form a PlanReviewer Peer (slp_seat_create
+disposition="PlanReviewer", no runtime pin: v2 omits selection first with
+routingRequirements={crossProvider:true,referenceAgentId:<you>}, adding
+selection on selection-required; v1 uses cross-provider selection.optionId
+without routingRequirements; none eligible is BLOCKED to Supervisor) and
 send it the plan. Revise the plan for each finding; the same PlanReviewer
 re-reviews. A finding you reject that the PlanReviewer keeps is a
 disagreement: put it to the Supervisor for the Human, or to the Human directly when no Supervisor is assigned. When you and the
