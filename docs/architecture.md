@@ -21,9 +21,9 @@ design exists to prevent are the ordinary ones of multi-agent coding:
 
 - **Authority gradient** — a parent that presents the answer gets
   agreement back, not a check of the premise.
-- **Perfect-plan trap** — the coordinator pre-selects files, APIs and
-  lifecycle; the worker becomes a typing bot and real dependencies
-  surface late as compatibility patches.
+- **Unreviewed plan** — a plan is trusted because its author wrote it, so
+  wrong file, API and lifecycle choices reach the worker as fact and real
+  dependencies surface late as compatibility patches.
 - **Attention dilution** — a coordinator that also implements and
   explains local details loses the project-wide view of ownership and
   lifecycle.
@@ -36,22 +36,25 @@ design exists to prevent are the ordinary ones of multi-agent coding:
 - **False completion** — `finished`, `idle`, "done" and passing tests are
   attention signals, not proof the right artifact was reviewed by the
   right authority.
-- **Split control planes** — workers spawning their own untracked workers
-  leave no single system that knows who owns the task, the workspace,
-  the correction or the cleanup.
+- **Split control planes** — workers creating their own untracked Paseo
+  agents leave no single system that knows who owns the task, the workspace,
+  the correction or the cleanup. A seat's own native subagents act inside
+  its write scope; work for another seat goes through Paseo.
 
 Five ideas carry the design:
 
-1. **Lead is a binding arbiter, not a plan-authoring bot-herder.** It
-   owns framing, routing, ownership, dependencies, integration and the
-   project verdict — not a pre-solved implementation handed to Peers as
-   a typing job.
+1. **Lead plans, then arbitrates.** It scouts, writes the full plan with
+   `ak-plan --tdd` and owns framing, routing, ownership, dependencies,
+   integration and the project verdict. A cross-provider PlanReviewer red-teams
+   the plan; Peers implement only a plan the two agree on.
 2. **Peer is an independent co-worker, not a function call.** One thin
    peer provider per family; the assignment's disposition makes the seat
-   an Engineer, Architect, Reviewer or Scout.
-3. **Supervisor is governance, outside the execution flow.** It observes
-   Lead–Peer work for bias, lost momentum and anti-patterns, and relays
-   Human decisions. It never owns implementation or acceptance.
+   an Engineer, PlanReviewer, Reviewer or Scout.
+3. **Supervisor is the project manager, outside the execution flow.** It
+   clarifies requirements with the Human, fixes the definition of done,
+   gives each work item one Lead, tracks progress, filters questions and
+   watches for bias, lost momentum and anti-patterns. It writes no code and
+   never owns implementation or technical acceptance.
 4. **Three instruction layers, not one fat prompt.** Role bundle →
    workspace protocol → assignment. Precedence is one-way: a lower layer
    narrows but never widens a higher layer.
@@ -95,23 +98,23 @@ separate judgments. See [native task execution](task-execution.md).
             ┌─────────────┴─────────────┐
             │                           │
        Supervisor                   Project Lead
-   observation, governance      technical authority,
-   anti-patterns, momentum      topology, acceptance
+   project management,        plan, technical authority,
+   governance, momentum         topology, acceptance
             │                           │
-            └─────── observes ──────────┤
+            └─────── tracks ────────────┤
                                         │
                                      Peer(s)
-                        Engineer / Architect / Reviewer / Scout
+                        Engineer / PlanReviewer / Reviewer / Scout
                               (disposition per task)
 ```
 
 This is not a hard `Supervisor > Lead` chain of command — the two roles
 hold different *kinds* of authority. The Lead is the authority inside its
 project; the Supervisor stays outside the execution stream so it can see
-bias the Lead cannot, relay Human decisions, and recover momentum. A Peer
-is an independent co-worker: the same `slp-*-peer` provider can be an
-Engineer, Architect, Reviewer or Scout depending on the assignment it is
-born with. Peers never spawn agents.
+bias the Lead cannot, put Human decisions in front of the Lead, and recover
+momentum. A Peer is an independent co-worker: the same `slp-*-peer`
+provider can be an Engineer, PlanReviewer, Reviewer or Scout depending on the
+assignment it is born with. Peers never create Paseo agents.
 
 **Human — owner.** Keeps product intent and priority, irreversible
 trade-offs, protocol and authority changes, external effects, material
@@ -119,9 +122,10 @@ cost or risk, and final acceptance. Creates the Supervisor and Lead
 seats; may converse mainly with the Supervisor to keep the Lead's
 coordination attention free.
 
-**Supervisor — governance observer.** Protects the quality of the
-*workflow and reasoning process*: bias, repeated failure, lost momentum,
-drifting scope, weak evidence. It may observe assigned workspaces, ask
+**Supervisor — project manager.** Clarifies requirements, fixes the
+definition of done, manages work items and their Leads, and protects the
+quality of the *workflow and reasoning process*: bias, repeated failure,
+lost momentum, drifting scope, weak evidence. It may observe assigned workspaces, ask
 the bound Lead why a strategy was chosen, report risk to the Human, relay
 a recorded Human decision, propose profile or protocol revisions, and
 record causal evidence in the notebook. It can discuss architecture and
@@ -132,11 +136,12 @@ steering reconciled into the Lead's shared state. Observation alone grants
 no implementation scope.
 
 **Lead — project authority.** Turns an objective into a trustworthy
-project-level result: framing, topology, decomposition, ownership,
-dependencies, checkpoints, review, integration, verdict. It reconstructs
-the task without pre-solving it, assigns exactly one owner per moving
-scope, writes neutral bounded briefs, and grants Peers the right to
-reopen, request dependencies or stop blocked. Implementation normally
+project-level result: framing, the full plan, topology, decomposition,
+ownership, dependencies, checkpoints, review, integration, verdict. It
+writes the plan from sources, answers each PlanReviewer finding, assigns
+exactly one owner per moving scope, briefs each Engineer with the agreed
+phase file, and grants Peers the right to reopen, request dependencies or
+stop blocked. Implementation normally
 belongs to a Peer Engineer so the Lead can retain the coordination view.
 An explicit Human assignment or effective protocol grant can authorize a
 bounded direct Lead write on clear, reversible work. That grant retains
@@ -152,7 +157,7 @@ scope, preserves unrelated work, never self-expands scope, challenges
 the premise with evidence, verifies its own writes but never
 self-accepts a difficult change. It talks only to the route its
 assignment names — `send_agent_prompt` to the report-recipient — and
-never spawns or manages agents.
+never creates or manages Paseo agents.
 
 Three separate layers carry three separate concerns:
 
@@ -177,8 +182,8 @@ Six rules fall out of the role model and shape everything below:
   workspace, parentage and timeline. Bound seats form children through
   `slp_seat_create`, whose SDK create records the native parent;
   agent-scoped `create_agent` serves stock/compatibility launches. A
-  Peer's role contract forbids it from spawning or managing agents. If
-  seats could create their own untracked workers, two control planes
+  Peer's role contract forbids it from creating or managing Paseo agents. If
+  seats could create their own untracked Paseo agents, two control planes
   would share no ledger and review/cleanup would become unreliable.
 - **Independent judgment needs an independent seat.** A reviewer created
   from the author's context inherits its framing. Reviewers are fresh

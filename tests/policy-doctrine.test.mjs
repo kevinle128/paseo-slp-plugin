@@ -46,6 +46,17 @@ test('all seats receive communication, stop and recovery responsibilities', () =
     /once per session.*get_agent_status on your PASEO_AGENT_ID.*snapshot.labels\["paseo.parent-agent-id"\].*complete managed attempt evidence.*re-verify only after context loss or a new binding/);
 });
 
+test('native subagents are allowed for every seat and act inside the calling seat scope', () => {
+  pins('src/common.md', /native subagents act for the calling seat inside its own write scope/,
+    /Paseo seats remain the only way to give work to another seat/,
+    /unknown descendant\/resource settlement, including native subagents of cancelled seats/,
+    /Playbook steps that open PRs or push yield to role policy and grants/);
+  pins('src/roles/peer.md', /You do not create or manage Paseo agents or use orchestration tools/);
+  for (const path of installUnitPaths(root).filter(p => p.startsWith('src/') && p.endsWith('.md'))) {
+    assert.doesNotMatch(read(path), /native subagents are prohibited|spawn subagents|do not spawn\/manage agents/i, path);
+  }
+});
+
 test('bounded direct Lead writes need actual grants and required independent review', () => {
   pins('src/common.md', /Peer writing is the managed-implementation default/,
     /Peer uses the authorized project pool option/,
@@ -54,6 +65,7 @@ test('bounded direct Lead writes need actual grants and required independent rev
     /A Lead writer never stands in for required independent review/);
   pins('src/delegation.md', /Supervisor\/Lead use saved profiles/,
     /direct Lead write requires an explicit Human assignment or current effective protocol grant/,
+    /The Lead's own ak-plan plan files under plans\/ need no extra grant/,
     /clear, reversible work, bounded scope, one writer and exact candidate proof/,
     /cancel only their owned task agents through Paseo cancel_agent.*stop their task-local wakes.*preserve sessions\/artifacts/);
   pins(template, /Direct Lead write grant.*None by default/);
@@ -264,7 +276,8 @@ test('Supervisor decision relays suppress acknowledgment finish wakes and preser
 test('Lead pushes Lead-level state; Supervisor checks objective continuity on every wake', () => {
   // Triggers live in role bytes (system prompt) so they survive compaction.
   pins('src/roles/lead.md', /Report to that Supervisor only Lead-level state: BLOCKED, cross-scope dependencies/,
-    /project milestones\/completion, your degraded context\/lifecycle and owner decisions; never internal progress or acknowledgments of relayed decisions/);
+    /each plan phase's completion, project milestones\/completion, your degraded context\/lifecycle and owner decisions; never acknowledgments of relayed decisions/);
+  assert.doesNotMatch(read('src/roles/lead.md'), /never internal progress/);
   pins('src/roles/supervisor.md', /scan monitoring's signals/,
     /inspect Lead, not each Peer/,
     /Each wake, before answering\/relaying, confirm each wait blocking the Human objective has a live owner\/wake path from Lead-level activity, not reported status/,
@@ -294,11 +307,9 @@ test('requirements, business rules and architecture come from sources; unsourced
     /never an example mechanism or "choose the simplest"/,
     /a requirement-level addition without a source is CHANGES_REQUESTED/, /Principles: Foundational Thinking/);
   pins('src/roles/peer.md', /List every requirement-level addition \(common policy\) in the delta with its source, or mark it proposal/,
-    /a recommendation marked proposal with its sources and gaps/,
     /A requirement-level addition without a source is a finding/, /Principles by disposition/);
   pins(orchestration, /Lead settles the contract needed by the slice from sources/,
     /Escalate owner-only requirement, business-rule, architecture, product, cost or irreversible decisions/);
-  pins('src/references/peer-tactics.md', /The Peer chooses implementation within sourced requirements/);
   pins(template, /^.*## Binding rules .*Launch copies this section verbatim into every Supervisor, Lead and Peer assignment/);
 });
 
@@ -390,7 +401,7 @@ test('routing delegates actual bundle checks to runtime without granting fallbac
 test('role gate-policy reads stay conditional even with desk-enforced pins', () => {
   pins('src/roles/lead.md', /When the assignment or protocol requires independent review/,
     /Before each review selection or revision, including not-required, reviewer choice, re-review or acceptance, read applicable gate rules in references\/orchestration.md and references\/review-gates.md under common policy's hash-anchored reuse; record selection\/reason before the candidate round/,
-    /After mandatory reads, the next action is formation or dispatch; orientation is not a stopping point/,
+    /After mandatory reads, scout .* then write the full plan for the work item with `ak-plan --tdd`.*Orientation is not a stopping point/,
     /Unavailable, stale or unclear applicable gate rules make that branch BLOCKED/);
 });
 
@@ -492,13 +503,107 @@ test('Peer verdict vocabulary matches the shared schema and testcase disposition
 });
 
 test('Supervisor relays Human words faithfully and STOP never waits for or revives the owner', () => {
-  pins('src/roles/supervisor.md', /Supervisor assignments state outcome and authority, not topology/,
+  pins('src/roles/supervisor.md', /Supervisor assignments state outcome, done criteria and authority/,
     /Relay Human instructions verbatim; label inferences separately; never attribute added constraints to Human/,
     /On Human STOP, retain existing evidence\/receipts and cancel the verified Lead immediately; never wait for a report or prompt its owner again/,
     /Lead cancellation does not cancel Peers.*list_agents for paseo.parent-agent-id matching the Lead ID and cancel identified children directly/,
     /control replies \(including failures\).*activeTurn\/permission observations with timestamps/,
     /Missing receipts, unidentified children or incomplete inventory remain unknown settlement/,
     /No cleanup agents or owner revival; resume only on a new Human instruction/);
+});
+
+test('Supervisor acts as project manager: done criteria first, one Lead per work item, filtered questions', () => {
+  const text = read('src/roles/supervisor.md');
+  pins('src/roles/supervisor.md',
+    /Act as project manager for assigned projects, workspaces and Leads, not a message relay/,
+    /Supervisor does not write code/,
+    /Clarify each requirement with Human and fix the definition of done before giving a Lead work: goal, measurable acceptance criteria and non-goals/,
+    /Each work item has one Lead; you choose a new Lead or reuse, and reuse a Lead only for its own work item/,
+    /Track dependencies between work items and Leads/,
+    /A roadmap is optional; when one exists, check progress against it/,
+    /Tell Human the impact before a work item's scope changes, then split a new item or amend the old one/,
+    /Limit parallel Leads; track cost and quota/,
+    /Answer a question that has a source yourself and cite it\. Batch the questions that need Human, each with context, options, impact and recommendation/,
+    /When Lead and PlanReviewer disagree, put the disagreement to Human as such a question/,
+    /Keep per-item decisions, the risk register \(owner, waiting for what, since when, deadline\) and blocked work in the notebook/,
+    /Report briefly in a fixed form: status, blocked work, decisions needed from Human/,
+    /Check each candidate against the definition of done and show Human the evidence before the item is called done/,
+    /After acceptance with a receipt and Delivery, close the item through resource settlement under references\/monitoring\.md \(close its Lead, archive its seats, stop its processes, remove its delivered worktrees, update the roadmap\); never delete unaccepted work/,
+    /Propose each Human ruling, verbatim and dated, as a Binding rules row/,
+    /On a second occurrence of the same error, propose a Binding rule for Human to approve/);
+  assert.doesNotMatch(text, /not topology|pre-solving/);
+  assert.doesNotMatch(text, /\bplans?\b.{0,40}approv|approv.{0,40}\bplans?\b/i, 'policy never makes Supervisor approve plans');
+  assert.doesNotMatch(text, /does not design/i);
+});
+
+test('Lead writes the full plan first and a PlanReviewer agrees before any Peer implements', () => {
+  const lead = read('src/roles/lead.md');
+  pins('src/roles/lead.md',
+    /write the full plan for the work item with `ak-plan --tdd`, no mode flag: the skill picks the mode/,
+    /record the mode and reason at the top of plan\.md/,
+    /Write every phase in detail before review/,
+    /goal and criteria from the Supervisor, steps, files and owners, a check per step, risks and "Unapproved proposals"; each decision cites its source/,
+    /Plan files are your own ak-plan output; every other write follows the direct Lead write rule/,
+    /Skill steps that ask the user, stop for a choice, journal or suggest \/ak-cook yield; send its questions through the Supervisor escalation below/,
+    /Give no Peer Engineer work before the plan is agreed/,
+    /form a PlanReviewer Peer \(slp_seat_create disposition="PlanReviewer", no runtime pin: v2 omits selection first with routingRequirements=\{crossProvider:true,referenceAgentId:<you>\}, adding selection on selection-required; v1 uses cross-provider selection\.optionId without routingRequirements; none eligible is BLOCKED to Supervisor\)/,
+    /the same PlanReviewer re-reviews/,
+    /A finding you reject that the PlanReviewer keeps is a disagreement: put it to the Supervisor for the Human, or to the Human directly when no Supervisor is assigned/,
+    /absolute path and sha256 of its phase file of the agreed plan.*Binding rules, not a rewrite/,
+    /cite the PlanReviewer's APPROVE handback, which records the sha256 of every phase file it reviewed/,
+    /Re-review a plan change made after agreement/,
+    /Keep one work item; return anything beyond it to the Supervisor/,
+    /Compare each plan step with the diff and checks, then apply the code review gate/);
+  assert.doesNotMatch(lead, /leave implementation detail to its Peer owner|Peer plans provisional|next action is formation or dispatch/);
+  pins('src/common.md', /A plan agreed by Lead and PlanReviewer is the source for the mechanisms it contains/);
+  pins('docs/contract.md', /a plan agreed by Lead and PlanReviewer is a source for the mechanisms it contains/);
+  for (const path of ['README.md', 'README.vi.md']) assert.match(read(path), /Supervisor/, path);
+  pins('README.md', /A disagreement goes to\s+you through the Supervisor, or to you directly when no Supervisor is assigned/);
+  pins('README.vi.md', /bất đồng, câu hỏi đi qua\s+Supervisor lên bạn, hoặc lên bạn trực tiếp khi không có Supervisor/);
+  pins(orchestration, /Every work item \| Lead plan → cross-provider PlanReviewer → Engineer on the agreed phase file; Lead settles the contract needed by the slice from sources/,
+    /The PlanReviewer is the independent lens on a plan/);
+  assert.doesNotMatch(read(orchestration), /plans stay provisional|Read-only Architect reconstructs/);
+  pins(template, /Lead plans each work item first with ak-plan --tdd \(the skill picks the mode\)/,
+    /Lead's own ak-plan plan files under plans\/ need no grant/);
+  assert.doesNotMatch(read(template), /Lead chooses the smallest useful method/);
+});
+
+test('PlanReviewer runs the plan red-team and Peers implement and review against the agreed plan', () => {
+  const peer = read('src/roles/peer.md');
+  pins('src/roles/peer.md',
+    /PlanReviewer \| Run `ak-plan red-team <plan-dir>` on the Lead's plan exactly per the skill/,
+    /through adjudication and return the adjudicated findings; the Lead plays the user, applies accepted findings and runs the consistency sweep; never edit the plan/,
+    /APPROVE only when none of your findings remains open \(every accepted finding resolved in the plan and no finding the Lead rejected that you keep\), else FINDINGS; a kept finding is the disagreement handled by lead\.md; record the sha256 of plan\.md and of each phase file reviewed in the verdict/,
+    /Implement only the agreed phase file from the brief: read it directly and check its sha256 against the brief and the approved sha256 in the PlanReviewer's APPROVE handback/,
+    /a wrong or missing plan step or a sha256 mismatch stops work with REOPEN_REQUEST/,
+    /per-plan-step conformance table: step, done, files, checks; the reason for each step not done/,
+    /Check the code against the agreed plan, after checking the plan sha256 against the brief/,
+    /Scout \| Sources, observed facts, inferences and unknowns; no recommendation/);
+  assert.doesNotMatch(peer, /\bArchitect\b|Plans are provisional/);
+  const tokens = new Set(peer.match(/\b(?:APPROVE|FINDINGS|BLOCKED|REOPEN_REQUEST|DEPENDENCY_REQUEST)\b/g));
+  assert.deepEqual([...tokens].sort(), ['APPROVE', 'BLOCKED', 'DEPENDENCY_REQUEST', 'FINDINGS', 'REOPEN_REQUEST']);
+  pins('src/references/peer-tactics.md', /Peer implements the agreed plan; a failed plan premise returns REOPEN_REQUEST/);
+  assert.doesNotMatch(read('src/references/peer-tactics.md'), /chooses implementation/);
+  pins(review, /plan review \(PlanReviewer, before implementation\) precedes the Engineer desk round/,
+    /on plan findings Lead may not reject unilaterally: a rejected finding the PlanReviewer keeps is a disagreement for the Supervisor to put to Human, or Human directly when no Supervisor is assigned/,
+    /correction, effort and stop bounds and the repeated same-class finding rule below govern plan review rounds too/,
+    /only the Lead's finding adjudication \(reject with counterevidence, accept permitted risk\) is code-only, since plan disagreements go to the Supervisor or Human/);
+  assert.doesNotMatch(read(review), /adjudication rules below govern code/);
+  pins('README.md', /Gives a Peer Engineer work before the plan is agreed/);
+  pins('README.vi.md', /Giao Peer Engineer việc khi plan chưa được thống nhất/);
+  pins(review, /PlanReviewer/, /plan candidate's brief gives the goal, acceptance criteria and the plan path with its sha256, not the Lead's reasoning/);
+  const anti = read('src/references/anti-patterns.md');
+  assert.doesNotMatch(anti, /\bArchitect\b|Perfect-plan trap/);
+  pins(template, /Small work still gets a plan \(ak-plan --tdd, the skill picks the mode\) and a PlanReviewer/,
+    /A plan needs a PlanReviewer \(`cross-provider`\) before implementation/);
+  assert.doesNotMatch(read(template), /\bArchitect\b|No mandatory plan\/report files/);
+  assert.doesNotMatch(read(protocol), /architecture judgment/);
+  assert.doesNotMatch(read('plugin/server/runtime/cli/launch.ts'), /engineer, architect|engineer \| architect/);
+  assert.match(read('plugin/server/runtime/cli/launch.ts'), /planreviewer/);
+  for (const path of [...installUnitPaths(root).filter(p => p.startsWith('src/') && p.endsWith('.md')), 'plugin/OVERVIEW.md'])
+    assert.doesNotMatch(read(path), /\bArchitect\b/, path);
+  assert.deepEqual(scenarios.filter(item => /Architect/.test(`${item.id} ${item.trigger}`)), []);
+  assert.ok(scenarios.some(item => item.id === 'plan-review' && /PlanReviewer/.test(item.trigger) && /if PlanReviewer returns FINDINGS, Lead revises/.test(item.assertions[0])));
 });
 
 test('absent workspace protocol is the built-in default and a present file stays opt-in', () => {
@@ -523,27 +628,27 @@ test('absent workspace protocol is the built-in default and a present file stays
 
 test('seat formation policy stays within frozen per-file and total word budgets', () => {
   const caps = {
-  "src/common.md": 793,
-  "src/delegation.md": 266,
-  "src/roles/supervisor.md": 451,
-  "src/roles/lead.md": 582,
-  "src/roles/peer.md": 652,
-  "src/templates/workspace-protocol.md": 1092,
-  "src/references/provider-routing.md": 619,
+  "src/common.md": 829,
+  "src/delegation.md": 258,
+  "src/roles/supervisor.md": 689,
+  "src/roles/lead.md": 829,
+  "src/roles/peer.md": 780,
+  "src/templates/workspace-protocol.md": 1130,
+  "src/references/provider-routing.md": 595,
   "src/references/report-records.md": 529,
-  "src/references/task-execution.md": 949,
-  "src/references/review-gates.md": 896,
-  "src/references/orchestration.md": 1156,
+  "src/references/task-execution.md": 855,
+  "src/references/review-gates.md": 1002,
+  "src/references/orchestration.md": 1104,
   "src/references/delegation-execution.md": 745,
-  "src/references/anti-patterns.md": 612,
-  "src/references/governance.md": 665,
+  "src/references/anti-patterns.md": 624,
+  "src/references/governance.md": 600,
   "src/references/monitoring.md": 910,
-  "src/references/jev-routing.md": 233,
-  "src/references/peer-tactics.md": 458
+  "src/references/jev-routing.md": 224,
+  "src/references/peer-tactics.md": 457
 };
   const words = text => text.trim().split(/\s+/u).length;
   for (const [path, cap] of Object.entries(caps)) assert.ok(words(raw(path)) <= cap, `${path} exceeds ${cap} words`);
   const all = installUnitPaths(root).filter(path => path.startsWith('src/') && path.endsWith('.md'));
   assert.deepEqual([...all].sort(), Object.keys(caps).sort(), 'account for every installed policy file');
-  assert.ok(all.reduce((total, path) => total + words(raw(path)), 0) <= 11583, 'frozen total policy word ceiling; pruning needs no filler');
+  assert.ok(all.reduce((total, path) => total + words(raw(path)), 0) <= 12160, 'frozen total policy word ceiling; pruning needs no filler');
 });

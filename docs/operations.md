@@ -450,10 +450,11 @@ another repo's catalog.
 ## How the roles work
 
 The protocol picks topology and proof gates by risk: a small task may use a
-single Engineer; architecture/lifecycle-sensitive work gets an Architect, an
-independent review gate or several lanes. The Peer role receives its disposition
+single Engineer; every work item gets a Lead plan and a cross-provider
+PlanReviewer before the Engineer starts, and risky work adds an independent
+review gate or several lanes. The Peer role receives its disposition
 through the assignment, independent of the runtime option. The Lead keeps
-integration and technical acceptance; the Supervisor keeps observation and
+integration and technical acceptance; the Supervisor manages the project (requirements, work items, progress) and keeps observation and
 relays Human decisions.
 
 Supervisor/Lead prefer events first; a heartbeat is the safety net for what
@@ -489,7 +490,7 @@ Manager's Peer pool card is its sole writer. Each option carries a
 `suitableFor`, `avoidFor`, `notes` and an
 `enabled`/`availability` state. Ordinary formation resolves the task's option
 server-side; the Lead supplies an independent choice when requested. Engineer,
-Architect and Reviewer are not hard-mapped to models. Two Peers can differ in
+PlanReviewer and Reviewer are not hard-mapped to models. Two Peers can differ in
 provider/model/effort without any extra saved profile. The card's archetype
 list shows the shape: each of the 12 standard seats names a kind of work and
 carries the package's `axis:value` suitability tokens (reserved ids,

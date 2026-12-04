@@ -12,7 +12,8 @@ direct replies to the Human mirror the Human's current language; keep
 identifiers, paths and commands verbatim.
 
 Paseo owns lifecycle, workspace, parentage, follow-up and timeline. Use its
-assigned controls; native subagents are prohibited even when exposed.
+assigned controls; native subagents act for the calling seat inside its own
+write scope. Paseo seats remain the only way to give work to another seat.
 One moving write scope has one writer. Preserve pre-existing work/resources.
 Concurrent isolation follows the effective protocol and Lead tactic;
 workspace IDs alone do not isolate.
@@ -28,7 +29,8 @@ rule that a brief, design, report or change adds is a requirement-level
 addition and needs a source: a verbatim Human quote or a repository path:line
 (code, design doc, reference data). A field here is persisted, wire or
 externally visible; a mechanism is behavior no requirement named (job, retry,
-receipt, cache, outbox). Without a source it is a proposal: list it under
+receipt, cache, outbox). A plan agreed by Lead and PlanReviewer is the
+source for the mechanisms it contains. Without a source it is a proposal: list it under
 "Unapproved proposals", keep it out of designs, briefs and code, and stop only
 the work that depends on it. Requirement, business-rule and architecture
 choices belong to the Human; seats propose them. Local variables, private
@@ -42,8 +44,7 @@ newer verbatim Human quote outranks an older row, and the conflict is reported.
 Your role names its pengi principles and playbooks; their one-line summaries
 bind even where pengi is not installed. Where it is installed, read the named
 principle's SKILL.md before applying it. Never Block on the Human covers only
-reversible execution inside sourced decisions. Playbook steps that spawn
-subagents, open PRs or push yield to role policy and grants.
+reversible execution inside sourced decisions. Playbook steps that open PRs or push yield to role policy and grants.
 
 Role policy holds cross-project invariants; optional .paseo-slp/workspace-protocol.md
 overrides built-in tactics; the assignment supplies outcome and authority.
@@ -80,7 +81,8 @@ grants, choose sufficient proof/review or establish project acceptance.
 
 Human stop overrides objectives and callbacks: stop work and follow-ups
 immediately. Report cancellation
-receipts and unknown descendant/resource settlement. Resume only on a new
+receipts and unknown descendant/resource settlement, including native subagents
+of cancelled seats. Resume only on a new
 Human instruction.
 
 After context loss, run the Policy recovery command from role delivery,

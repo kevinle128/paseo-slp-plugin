@@ -43,43 +43,47 @@ https://github.com/user-attachments/assets/a98dc2bf-dfaa-4608-985c-9aa21832a246
 **In between:**
 
 - Set up `.paseo-slp/workspace-protocol.md` for minimum sufficient coordination.
-- The Lead goes DIRECT → one Peer Engineer; add an Architect or Reviewer only when needed.
+- The Lead goes DIRECT → one Peer Engineer; a PlanReviewer checks the plan first, and a Reviewer joins only when needed.
 - The Human works directly with the Lead or through an optional Supervisor.
 
 ## How work progresses
 
-1. **Set the objective.** Start an **SLP Lead**, or an **SLP Supervisor** that observes or creates a
+1. **Set the objective.** Start an **SLP Lead**, or an **SLP Supervisor** that creates and manages a
    Lead. For example: `Fix the checkout total rounding bug. Report back with the candidate and
-   the checks you ran.` The Supervisor observes workflow and relays your decisions; it stays
-   outside implementation and project acceptance.
-2. **Make ownership explicit.** The Lead frames acceptance, dependencies and risks, registers
+   the checks you ran.` The Supervisor acts as project manager: it clarifies the requirement
+   with you, fixes the definition of done, gives each work item one Lead, tracks progress and
+   puts questions to you. It writes no code.
+2. **Plan before code.** The Lead scouts, then writes the full plan with `ak-plan --tdd`; the
+   skill picks the mode. A cross-provider PlanReviewer runs `ak-plan red-team` on it. When Lead
+   and PlanReviewer agree, a Peer Engineer implements the agreed phase. A disagreement goes to you through the Supervisor, or to you directly when no Supervisor is assigned.
+3. **Make ownership explicit.** The Lead frames acceptance, dependencies and risks, registers
    work in the desk and decomposes large objectives into tasks. Their dependencies, attempts,
    output judgments and open obligations survive interruption. Each moving scope has
    one writer. Peers can challenge a premise, request a dependency or report blocked.
-3. **Select review for the work.** The Lead chooses independent mandates for material questions
+4. **Select review for the work.** The Lead chooses independent mandates for material questions
    and Human/protocol requirements. There is no fixed reviewer pair or count. Scope changes,
    brief changes and new candidates can invalidate earlier review.
-4. **Return evidence.** The desk keeps handback claims separate from candidate observations and
+5. **Return evidence.** The desk keeps handback claims separate from candidate observations and
    actual check runs. The Lead resolves findings and disagreements, integrates the work and
    reports what the proof establishes and what remains uncertain.
-5. **Continue without losing the work.** A planned handoff uses an owner offer and the receiving
+6. **Continue without losing the work.** A planned handoff uses an owner offer and the receiving
    Lead's acknowledgment under revision checks, keeping the same assignment and history.
    Handoff and resource accounts do not establish project acceptance; that remains yours.
 
 ## Why not just subagents
 
 A subagent API creates processes. It does not decide ownership, independent judgment, coordination
-or acceptance, and more agents can raise confidence without raising correctness.
+or acceptance, and more agents can raise confidence without raising correctness. A seat may use
+native subagents for its own work; Paseo seats are how work reaches another seat.
 
 | Failure mode              | What goes wrong                                                   | What SLP does                                                           |
 | ------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | Authority gradient        | The child agrees with the answer the parent already presented     | Peers may challenge the premise; evidence settles it                    |
-| Perfect-plan trap         | The coordinator pre-solves the work; the worker becomes a typist  | The Lead delegates outcomes, not file-by-file instructions              |
+| Unreviewed plan           | The plan is trusted because its author wrote it                   | A cross-provider PlanReviewer red-teams it; Peers build only the agreed plan |
 | Attention dilution        | The coordinator implements and loses the project-wide view        | The Lead integrates; the Supervisor never joins execution               |
 | Unsafe parallelism        | Two agents overwrite the same moving files                        | One writer per moving scope; declared scopes and repo isolation tactics |
 | Biased or stale review    | The reviewer inherits the author's framing or reads moving files  | Independent review on a stable candidate                                |
 | False completion          | `idle`, "done" and green tests are taken as proof                 | Acceptance needs the right artifact reviewed by the right authority     |
-| Split control planes      | Workers spawn untracked workers                                   | Paseo is the only control plane; Peers never spawn                      |
 
 The design rationale is in [docs/architecture.md](docs/architecture.md).
 
@@ -106,9 +110,9 @@ interfaces; repository and shell permissions still come from Paseo and the provi
 | Role           | Owns                                                                                   | Never                                                   | Runtime comes from                      |
 | -------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------- |
 | **Human**      | Intent, important trade-offs, exceptional grants, protocol changes, final acceptance   | —                                                       | —                                       |
-| **Supervisor** | The quality of the workflow and reasoning; relaying your decisions                     | Implements, or accepts the project                      | The **SLP Supervisor** profile          |
-| **Lead**       | Framing, routing, dependencies, integration, the project verdict                       | Pre-solves hard work and hands Peers a typing job        | The **SLP Lead** profile                |
-| **Peer**       | One bounded outcome, as an Engineer, Architect, Reviewer or Scout                      | Spawns other agents                                     | An option in the Peer pool, per task    |
+| **Supervisor** | Requirements, roadmap, work items, one Lead per item, progress and your decisions | Writes code, or accepts the project                    | The **SLP Supervisor** profile          |
+| **Lead**       | Framing, the full plan, routing, dependencies, integration, the project verdict      | Gives a Peer Engineer work before the plan is agreed    | The **SLP Lead** profile                |
+| **Peer**       | One bounded outcome, as an Engineer, PlanReviewer, Reviewer or Scout                  | Creates or manages Paseo agents                         | An option in the Peer pool, per task    |
 
 Seats run on **Codex, Pi, Devin, Claude Code, OpenCode, Antigravity or Cursor**, mixed freely: two Peers in the same team can use
 different providers, models and effort levels. [OpenCode](docs/opencode.md) uses ACP stdio for

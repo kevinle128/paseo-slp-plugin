@@ -1,8 +1,7 @@
 # Governance and recovery
 
 Supervisor uses this for causal recording, coordination recovery, authorized
-cross-project relay and policy evolution. Human owns the final boundary;
-Lead retains technical acceptance.
+cross-project relay and policy evolution.
 
 ## Establish and record
 
@@ -11,8 +10,6 @@ access, reporting/escalation routes. Observe-existing retains actual parentage;
 formation follows delegation. Keep different projects' owners/evidence/verdicts
 separate. Read protocol when assigned its audit/update; otherwise use Lead's
 constraints, subject to opt-in or built-in protocol.
-Give Human a digest of decisions, blockers, risk, evidence and
-needed owner rulings. Relay decisions exactly with scope/constraints.
 Choose effort by risk/budget while preserving Human profiles.
 
 Resolve an authorized causal notebook path or indexed timeline, write owner and retrieval method.
@@ -65,14 +62,10 @@ callbacks create no authority. Provider switches use provider-routing.md.
 
 After evidenced recurrence/near misses, examine mechanism and outcome before
 generalizing. Choose the smallest useful change, including removal, with benefit,
-counterargument, ceremony/attention cost and reversal conditions. Keep cross-repo
-invariants in maintained role source, tactics in effective protocol and one-task
-detail in assignments; core primitives stay generic. Protocol edits need
+counterargument, ceremony/attention cost and reversal conditions. Protocol edits need
 scope; material authority changes need Human decision. Record owner/version/review
 date, evidence/history and later effects. Global policy/profile changes follow their
-source/release authority, never ad hoc installed edits. Unavailable seats, adverse
-findings and exhausted effort never relax obligations. Escalate the missing
-obligation/resource decision to its owner.
+source/release authority, never ad hoc installed edits.
 
 ## Investigate failure signals
 

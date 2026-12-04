@@ -34,10 +34,7 @@ Use slp_check_declare/run and rollout tools only for their advertised
 allowlisted classes: ledger-integrity, repo-payload-check, repo-git-head.
 They measure candidate freshness and preserve actual results; they do not
 run arbitrary tests or prove feature behavior. Existing integration proof
-recipes are separately owner-pinned bounded commands. Inspect measured
-output/class/candidate rather than repeat already valid execution; supplement
-it for uncovered outcome questions. Shell-reported checks need independent
-verification. Rollout transitions perform no deployment.
+recipes are separately owner-pinned bounded commands. Rollout transitions perform no deployment.
 
 ## Tasks and effects
 
@@ -45,24 +42,19 @@ Lead chooses outcomes, dependencies, scope/review, proof policy, separate
 operation grants, allowed runtime and effort bounds. slp_task_deliver composes
 declaration, fresh-worker bootstrap and send for one new bounded outcome.
 Supply the semantic task body, runtime pins, text and current assignment CAS;
-shared caller checkout/workspace is the default placement. It internally uses
-the same Core/dispatch admissions, immutable subrequests and current pins.
+shared caller checkout/workspace is the default placement.
 Read its result/phases/current view for partial failures; outer ok only means
 the operation receipt was read. Exact replay/slp_operation_get never resumes
 unfinished effects or declares another task. A pending seat needs explicit
 reconciliation followed by separately authorized dispatch send, never a new
 deliver call for the same outcome.
 
-slp_task_get targets one task and optional exact attempt, returning current
-identity/CAS, readiness and compact effect/resource markers without paging
-unrelated assignment history. Workflow pages still own complete historical
-proof, decisions and qualification context. Neither view establishes acceptance.
+slp_task_get gives one task's current view; workflow pages own complete
+historical proof, decisions and qualification context. Neither establishes acceptance.
 For task amendments, phased work or continuation, keep slp_task_define and
 the explicit dispatch phases below. The runtime computes qualified results from
 current pins; consume its reasons rather than reconstruct the state machine.
 A qualified task is no project verdict. Scope is still the moving writer.
-A task ID/dispatch.reuse never determines the Peer outcome boundary or
-authenticates grantRef; apply orchestration.md's Session continuity.
 
 | Need | Tool action |
 |---|---|
@@ -71,7 +63,7 @@ authenticates grantRef; apply orchestration.md's Session continuity.
 | Deliver work | Use returned current pins or slp_task_get, then dispatch send with the neutral brief. seat-pending/sent:false requires slp_task_reconcile of the observed create/registration, then fresh pins; no second create. |
 | Output, question, delivery duty | Bound seat uses slp_task_result, slp_task_hold or slp_task_acknowledge. Attach actual evidence, distinguish claims from measurements and return the report to its owner. |
 | Ruling | Current owner uses slp_task_rule or hold ruling with evidence/counterevidence and risks. Reopened prerequisites stay visible; history is not rewritten. |
-| Integration | slp_task_integrate stage → check → land under the exact integration grant, target and recipe IDs. Runtime preserves unrelated target work and pins staged/final proof. Drift or missing proof blocks landing. |
+| Integration | slp_task_integrate stage → check → land under the exact integration grant, target and recipe IDs. |
 | Uncertain effect/resource or cleanup | slp_task_reconcile for recorded identities; integration reconcile/discharge for its admitted resources. Read disposition/gaps and supply an authorized explicit release ruling. Cleanup is separately admitted; commit/push/deploy are no automatic effects. |
 
 Supply returned identities and operation-specific revision pins; refresh after
@@ -98,8 +90,7 @@ Human RPC principal or invented attribution for missing SDK actors.
 Use slp_settlement_record/export for receiving-owner attestations and the
 record sink under report-records.md; the mirror proves no cleanup by itself.
 
-These protections cover guarded desk operations and their admitted effects,
-not arbitrary filesystem/shell work. Ordinary role creation can remain
+Ordinary role creation can remain
 unbound if desk mint/registration fails; Lean/direct delegation follows its
 own formation/compatibility procedure. Preserve semantic authority, independent judgment,
 actual writer pause, subjective acceptance and unsupported-state gaps.

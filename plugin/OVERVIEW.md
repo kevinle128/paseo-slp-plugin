@@ -1,4 +1,4 @@
-Paseo SLP helps you delegate complex coding work to a coordinated team of agents without having to manage every agent yourself. A Lead owns coordination and integration; Peers take bounded implementation, design or review assignments; an optional Supervisor observes the workflow and relays your decisions. You keep control of goals, important trade-offs and final acceptance.
+Paseo SLP helps you delegate complex coding work to a coordinated team of agents without having to manage every agent yourself. A Lead owns coordination and integration; Peers take bounded implementation, plan review or code review assignments; an optional Supervisor acts as project manager for requirements, dependencies and Human decisions. You keep control of goals, important trade-offs and final acceptance.
 
 The plugin loads each agent's role instructions and keeps shared work records in Paseo, so you can inspect who owns the work, what decisions were made and what evidence supports the result.
 
@@ -15,7 +15,7 @@ For small tasks with clear contracts and few dependencies, such as simple CRUD o
 
 Give an **SLP Lead** a bounded objective, or work through an **SLP Supervisor**. The Lead chooses and creates the Peers needed for the task. Peers form independent judgments: they can challenge an assumption, request a missing dependency or report that work is blocked. Each moving scope has one writer.
 
-Set up `.paseo-slp/workspace-protocol.md` for minimum sufficient coordination. A clear, bounded task can start with one Peer Engineer; the Lead adds an Architect or Reviewer when needed. The Supervisor is optional.
+Set up `.paseo-slp/workspace-protocol.md` for minimum sufficient coordination. The Lead writes the full plan and gets a cross-provider PlanReviewer to agree before any Peer Engineer starts, adding an independent Reviewer for the code when needed. The Supervisor is optional.
 
 The repository desk preserves assignments, current briefs, decisions, dependencies, review and evidence. Its task queue supports Lead-invoked dispatch and integration, and planned handoff keeps an assignment's history. Open **Read SLP work** to inspect these records in the workspace. The desk distinguishes reported results from measured evidence; final acceptance stays with you.
 
@@ -46,7 +46,7 @@ See the [README](https://github.com/duongvm57/paseo-slp-plugin#readme) for the f
 
 ## Settings and limits
 
-- The SLP manager configures Supervisor/Lead models and the Peer pool of allowed runtimes. Engineer, Architect and Reviewer assignments come from the Lead's task brief, independently of the runtime choice.
+- The SLP manager configures Supervisor/Lead models and the Peer pool of allowed runtimes. PlanReviewer, Engineer and Reviewer assignments come from the Lead's task brief, independently of the runtime choice.
 - Optional features are off by default: a shared communication language, one designated Peer quota fallback, Jev-assisted runtime routing, and communication supervision that assesses captured Peer handbacks and Lead handling and can alert a Supervisor.
 - A repository can pin its own Peer pool in `.paseo-slp/slp-routing.json`. A pinned pool takes precedence over the shared pool.
 - Role changes affect future launches, not sessions that are already running.

@@ -7,8 +7,8 @@ package_version: '0.4.0'
 template_sha256: 'c5b6db392e3d9646d931cda658c3364fe64287caf1f9717ad323681f2e860ad1'
 template_source: 'source checkout; unreleased working candidate'
 template_provenance: 'template_sha256 retains historical rendering provenance; current_source_template_sha256 records the amended source template basis'
-current_source_template_sha256: '7865b628b228a3b701182c14d9171871066308d8e83132500bb108dad2217d61'
-current_source_template_measured_at: '2026-10-04'
+current_source_template_sha256: '407886963f21e5bf32398df83bcdb107ae5e88587645ae499c27bd11830652fa'
+current_source_template_measured_at: '2026-12-04'
 review_selection_decided_by: 'duongvm (Human)'
 review_selection_decided_at: '2026-10-03'
 review_selection_authority: '/tmp/paseo-slp-review-selection-20261003/assignment.md; Human-approved selection and source-protocol budget change'
@@ -29,9 +29,9 @@ repository/task instructions supply execution and E2E mechanics.
 One Lead handles the assigned work; Supervisor is optional for governance and
 continuity. Split only for authority/capacity under a Human formation mandate.
 Lead selects the minimum useful topology and task-specific Peer disposition.
-Direct bounded work can use one Engineer; add read-only architecture judgment
-for material boundary, ownership, lifecycle, migration, dependency or
-hard-to-reverse uncertainty. Architecture is conditional, not a Feature phase.
+Direct bounded work can use one Engineer on an agreed plan; add a Scout for facts
+on material boundary, ownership, lifecycle, migration, dependency or
+hard-to-reverse uncertainty.
 Investigate a failed premise before implementation/tests pin an unresolved
 contract; missing owner/results/authority/capability return through the
 installed request paths. Parallelize independent merge-safe work when capacity
