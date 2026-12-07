@@ -43,8 +43,8 @@ design exists to prevent are the ordinary ones of multi-agent coding:
 
 Five ideas carry the design:
 
-1. **Lead plans, then arbitrates.** It scouts, writes the full plan with
-   `ak-plan --tdd` and owns framing, routing, ownership, dependencies,
+1. **Lead plans, then arbitrates.** It scouts, writes the full plan by
+   triggering the `ak-plan` skill (`--tdd`) and owns framing, routing, ownership, dependencies,
    integration and the project verdict. A cross-provider PlanReviewer red-teams
    the plan; Peers implement only a plan the two agree on.
 2. **Peer is an independent co-worker, not a function call.** One thin

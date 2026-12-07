@@ -52,9 +52,9 @@ https://github.com/user-attachments/assets/110692f7-88de-4bad-be16-626ff180d97b
    `Fix the checkout total rounding bug. Report back with the candidate and the checks you ran.`
    Supervisor làm project manager: làm rõ yêu cầu với bạn, chốt định nghĩa "xong", giao mỗi
    đầu việc cho một Lead, theo dõi tiến độ và đưa câu hỏi cho bạn. Nó không viết code.
-2. **Plan trước khi code.** Lead scout, rồi viết plan đầy đủ bằng `ak-plan --tdd`; skill tự chọn
-   mode. Một PlanReviewer khác hãng chạy `ak-plan red-team` trên plan. Khi Lead và PlanReviewer
-   đồng thuận, một Peer Engineer implement phase đã thống nhất. Nếu bất đồng, câu hỏi đi qua Supervisor lên bạn, hoặc lên bạn trực tiếp khi không có Supervisor.
+2. **Plan trước khi code.** Lead scout, rồi viết plan đầy đủ bằng cách kích hoạt skill `ak-plan` (`--tdd`); skill tự chọn
+   mode. Một PlanReviewer khác hãng kích hoạt route red-team của skill `ak-plan` trên plan. Khi Lead và PlanReviewer
+   đồng thuận, một Peer Engineer implement phase đã thống nhất bằng skill `ak-cook`. Nếu bất đồng, câu hỏi đi qua Supervisor lên bạn, hoặc lên bạn trực tiếp khi không có Supervisor.
 3. **Làm rõ ownership.** Lead định khung nghiệm thu, dependency và rủi ro, đăng ký công việc
    vào desk và tách mục tiêu lớn thành task. Dependency, attempt, phán xét output và nghĩa vụ
    còn mở được giữ qua gián đoạn. Mỗi phạm vi đang thay đổi

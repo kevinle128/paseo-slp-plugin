@@ -401,7 +401,7 @@ test('routing delegates actual bundle checks to runtime without granting fallbac
 test('role gate-policy reads stay conditional even with desk-enforced pins', () => {
   pins('src/roles/lead.md', /When the assignment or protocol requires independent review/,
     /Before each review selection or revision, including not-required, reviewer choice, re-review or acceptance, read applicable gate rules in references\/orchestration.md and references\/review-gates.md under common policy's hash-anchored reuse; record selection\/reason before the candidate round/,
-    /After mandatory reads, scout .* then write the full plan for the work item with `ak-plan --tdd`.*Orientation is not a stopping point/,
+    /After mandatory reads, scout .* then write the full plan for the work item by triggering the `ak-plan` skill with `--tdd`.*Orientation is not a stopping point/,
     /Unavailable, stale or unclear applicable gate rules make that branch BLOCKED/);
 });
 
@@ -539,7 +539,7 @@ test('Supervisor acts as project manager: done criteria first, one Lead per work
 test('Lead writes the full plan first and a PlanReviewer agrees before any Peer implements', () => {
   const lead = read('src/roles/lead.md');
   pins('src/roles/lead.md',
-    /write the full plan for the work item with `ak-plan --tdd`, no mode flag: the skill picks the mode/,
+    /write the full plan for the work item by triggering the `ak-plan` skill with `--tdd` \(a skill, not a shell command\), no mode flag: the skill picks the mode/,
     /record the mode and reason at the top of plan\.md/,
     /Write every phase in detail before review/,
     /goal and criteria from the Supervisor, steps, files and owners, a check per step, risks and "Unapproved proposals"; each decision cites its source/,
@@ -563,7 +563,7 @@ test('Lead writes the full plan first and a PlanReviewer agrees before any Peer 
   pins(orchestration, /Every work item \| Lead plan → cross-provider PlanReviewer → Engineer on the agreed phase file; Lead settles the contract needed by the slice from sources/,
     /The PlanReviewer is the independent lens on a plan/);
   assert.doesNotMatch(read(orchestration), /plans stay provisional|Read-only Architect reconstructs/);
-  pins(template, /Lead plans each work item first with ak-plan --tdd \(the skill picks the mode\)/,
+  pins(template, /Lead plans each work item first with the ak-plan skill \(--tdd; the skill picks the mode\)/,
     /Lead's own ak-plan plan files under plans\/ need no grant/);
   assert.doesNotMatch(read(template), /Lead chooses the smallest useful method/);
 });
@@ -571,10 +571,11 @@ test('Lead writes the full plan first and a PlanReviewer agrees before any Peer 
 test('PlanReviewer runs the plan red-team and Peers implement and review against the agreed plan', () => {
   const peer = read('src/roles/peer.md');
   pins('src/roles/peer.md',
-    /PlanReviewer \| Run `ak-plan red-team <plan-dir>` on the Lead's plan exactly per the skill/,
-    /through adjudication and return the adjudicated findings; the Lead plays the user, applies accepted findings and runs the consistency sweep; never edit the plan/,
+    /PlanReviewer \| Trigger the `ak-plan` skill's red-team route on <plan-dir>.*through adjudication and return the adjudicated findings\. It is a skill, not a shell command; the `ak plan` CLI has no red-team\. If the skill cannot load, return BLOCKED, never APPROVE/,
+    /Implement only the agreed phase file from the brief by triggering the `ak-cook` skill on it \(a skill, not a shell command\); if the skill cannot load, return BLOCKED/,
+    /The Lead plays the user, applies accepted findings and runs the consistency sweep; never edit the plan/,
     /APPROVE only when none of your findings remains open \(every accepted finding resolved in the plan and no finding the Lead rejected that you keep\), else FINDINGS; a kept finding is the disagreement handled by lead\.md; record the sha256 of plan\.md and of each phase file reviewed in the verdict/,
-    /Implement only the agreed phase file from the brief: read it directly and check its sha256 against the brief and the approved sha256 in the PlanReviewer's APPROVE handback/,
+    /Read the phase file directly and check its sha256 against the brief and the approved sha256 in the PlanReviewer's APPROVE handback/,
     /a wrong or missing plan step or a sha256 mismatch stops work with REOPEN_REQUEST/,
     /per-plan-step conformance table: step, done, files, checks; the reason for each step not done/,
     /Check the code against the agreed plan, after checking the plan sha256 against the brief/,
@@ -594,7 +595,7 @@ test('PlanReviewer runs the plan red-team and Peers implement and review against
   pins(review, /PlanReviewer/, /plan candidate's brief gives the goal, acceptance criteria and the plan path with its sha256, not the Lead's reasoning/);
   const anti = read('src/references/anti-patterns.md');
   assert.doesNotMatch(anti, /\bArchitect\b|Perfect-plan trap/);
-  pins(template, /Small work still gets a plan \(ak-plan --tdd, the skill picks the mode\) and a PlanReviewer/,
+  pins(template, /Small work still gets a plan \(the ak-plan skill with --tdd; it picks the mode\) and a PlanReviewer/,
     /A plan needs a PlanReviewer \(`cross-provider`\) before implementation/);
   assert.doesNotMatch(read(template), /\bArchitect\b|No mandatory plan\/report files/);
   assert.doesNotMatch(read(protocol), /architecture judgment/);
@@ -631,9 +632,9 @@ test('seat formation policy stays within frozen per-file and total word budgets'
   "src/common.md": 829,
   "src/delegation.md": 258,
   "src/roles/supervisor.md": 689,
-  "src/roles/lead.md": 829,
-  "src/roles/peer.md": 780,
-  "src/templates/workspace-protocol.md": 1130,
+  "src/roles/lead.md": 839,
+  "src/roles/peer.md": 830,
+  "src/templates/workspace-protocol.md": 1134,
   "src/references/provider-routing.md": 595,
   "src/references/report-records.md": 529,
   "src/references/task-execution.md": 855,
@@ -650,5 +651,5 @@ test('seat formation policy stays within frozen per-file and total word budgets'
   for (const [path, cap] of Object.entries(caps)) assert.ok(words(raw(path)) <= cap, `${path} exceeds ${cap} words`);
   const all = installUnitPaths(root).filter(path => path.startsWith('src/') && path.endsWith('.md'));
   assert.deepEqual([...all].sort(), Object.keys(caps).sort(), 'account for every installed policy file');
-  assert.ok(all.reduce((total, path) => total + words(raw(path)), 0) <= 12160, 'frozen total policy word ceiling; pruning needs no filler');
+  assert.ok(all.reduce((total, path) => total + words(raw(path)), 0) <= 12224, 'frozen total policy word ceiling; pruning needs no filler');
 });
