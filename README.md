@@ -53,9 +53,9 @@ https://github.com/user-attachments/assets/a98dc2bf-dfaa-4608-985c-9aa21832a246
    the checks you ran.` The Supervisor acts as project manager: it clarifies the requirement
    with you, fixes the definition of done, gives each work item one Lead, tracks progress and
    puts questions to you. It writes no code.
-2. **Plan before code.** The Lead scouts, then writes the full plan with `ak-plan --tdd`; the
-   skill picks the mode. A cross-provider PlanReviewer runs `ak-plan red-team` on it. When Lead
-   and PlanReviewer agree, a Peer Engineer implements the agreed phase. A disagreement goes to you through the Supervisor, or to you directly when no Supervisor is assigned.
+2. **Plan before code.** The Lead scouts, then writes the full plan by triggering the `ak-plan` skill (`--tdd`); the
+   skill picks the mode. A cross-provider PlanReviewer triggers the `ak-plan` skill's red-team route on it. When Lead
+   and PlanReviewer agree, a Peer Engineer implements the agreed phase with the `ak-cook` skill. A disagreement goes to you through the Supervisor, or to you directly when no Supervisor is assigned.
 3. **Make ownership explicit.** The Lead frames acceptance, dependencies and risks, registers
    work in the desk and decomposes large objectives into tasks. Their dependencies, attempts,
    output judgments and open obligations survive interruption. Each moving scope has

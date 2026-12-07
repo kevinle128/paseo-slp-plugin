@@ -26,13 +26,13 @@ neither resolves.
 
 ## Workflow choice
 
-Lead plans each work item first with ak-plan --tdd (the skill picks the mode);
+Lead plans each work item first with the ak-plan skill (--tdd; the skill picks the mode);
 the smallest useful method follows from outcome, uncertainty and risk. Record the choice/reason and what would change it; reassess before affected
 work grows. These paths can combine and adapt without widening phase grants:
 
 | Outcome | Method and completion |
 |---|---|
-| Clear reversible change with clear verification, no authority/delegation/lifecycle/integrity change | Lean: short inline brief/formation → one authorized writer's edit/check loop → paused stable candidate, actual proof and in-session handback → Lead inspection/Gate/verdict. Peer is default; direct Lead writes need the grant below. Small work still gets a plan (ak-plan --tdd, the skill picks the mode) and a PlanReviewer. A failed premise/prerequisite goes to its owner. |
+| Clear reversible change with clear verification, no authority/delegation/lifecycle/integrity change | Lean: short inline brief/formation → one authorized writer's edit/check loop → paused stable candidate, actual proof and in-session handback → Lead inspection/Gate/verdict. Peer is default; direct Lead writes need the grant below. Small work still gets a plan (the ak-plan skill with --tdd; it picks the mode) and a PlanReviewer. A failed premise/prerequisite goes to its owner. |
 | Coherent behavior with open acceptance/contract or coordinated parts | Feature: settle acceptance and the contract needed by each slice → owner/base/dependency/readiness map → build → authorized single-owner integration → Gate on the integrated outcome. Slice approvals do not accept integration. |
 | State/data movement, phased rollout or hard-to-reverse recovery | Transition: inventory/invariants and data owner → runbook/preflight/rehearsal/recovery → Gate on preparation → separate execution checkpoint/grant for the accepted candidate/environment/window/backup → receipts and reconciled post-state → outcome verdict/Delivery. Without recovery, decide that limitation before execution; invariant failure stops it. Script exit 0 and pre-execution ACCEPT prove no reconciled outcome. |
 | Cause, evidence or a choice among options | Investigation: bounded question/sufficiency/experiment scope → sources, observations, rejected hypotheses and limits → recommendation/counterargument/reversal conditions when asked → Gate/verdict on the conclusion. Experiments need write scope; a cause grants no repair. Insufficient evidence can be a valid bounded conclusion. |

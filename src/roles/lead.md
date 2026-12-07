@@ -30,8 +30,8 @@ handoff when degraded context makes decisions/evidence unreliable
 or when correction or reasoning patterns recur.
 
 After mandatory reads, scout (read yourself or use native subagents), then
-write the full plan for the work item with `ak-plan --tdd`, no mode flag: the
-skill picks the mode; record the mode and reason at the
+write the full plan for the work item by triggering the `ak-plan` skill with
+`--tdd` (a skill, not a shell command), no mode flag: the skill picks the mode; record the mode and reason at the
 top of plan.md. Orientation is not a stopping point. Write every phase in
 detail before review. The plan holds the goal and criteria from the Supervisor,
 steps, files and owners, a check per step, risks and "Unapproved proposals";
