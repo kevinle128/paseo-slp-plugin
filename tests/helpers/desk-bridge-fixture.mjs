@@ -182,7 +182,8 @@ export class LineReader {
         clearTimeout(timer);
         resolve(line);
       };
-      const timer = setTimeout(() => reject(new Error('desk frame read timed out')), 5000);
+      // Hang guard only: a frame can take several seconds when the full suite loads every core.
+      const timer = setTimeout(() => reject(new Error('desk frame read timed out')), 30000);
       timer.unref?.();
       this.waiters.push(waiter);
     });

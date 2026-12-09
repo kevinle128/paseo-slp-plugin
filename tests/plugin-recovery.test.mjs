@@ -1650,13 +1650,19 @@ test('V3: restore-before of a rebind restores providers without tripping the dep
   assert.equal(daemon.patchCalls.length, 3, 'exactly one inverse patch');
 });
 
-test('V4: the 64 KiB fallback preserves state, operation, binding identity and counts', async t => {
+// PATH_MAX is 4096 on Linux but 1024 on macOS, so the deepest home that can exist differs.
+// V4 needs a ~3.3K-char home to push the status past 64 KiB, which macOS cannot create
+// (3 levels reach only ~48 KiB); W3 still runs there at the shallower depth.
+const DEEP_HOME_DEPTH = process.platform === 'darwin' ? 3 : 13;
+const V4_SKIP = process.platform === 'darwin' ? 'PATH_MAX 1024 cannot hold a home deep enough to exceed 64 KiB; Linux CI covers it' : false;
+
+test('V4: the 64 KiB fallback preserves state, operation, binding identity and counts', { skip: V4_SKIP }, async t => {
   // Escaped paths push the serialized response past the bound: every \u0001
   // becomes six bytes in JSON. ~3.3K-char home → ~20KB per recorded path
   // (target.daemonHome, binding.runtimePath/nodePath, family binaryPaths).
   const base = mkdtempSync(join(tmpdir(), 'slp-deep-'));
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  const home = join(base, ...Array(13).fill(''.repeat(250)));
+  const home = join(base, ...Array(DEEP_HOME_DEPTH).fill(''.repeat(250)));
   mkdirSync(home, { recursive: true });
   writeFileSync(join(home, 'config.json'), JSON.stringify({ version: 1, daemon: { mcp: { enabled: true } } }, null, 2) + '\n', { mode: 0o600 });
   const binDir = join(home, 'bin');
@@ -1797,7 +1803,7 @@ test('W3: the 64 KiB fallback sheds oversized conflict diagnostics while preserv
   // and pushed the old preserved fallback to ~66.6KB.
   const base = mkdtempSync(join(tmpdir(), 'slp-deep-'));
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  const home = join(base, ...Array(13).fill(''.repeat(250)));
+  const home = join(base, ...Array(DEEP_HOME_DEPTH).fill(''.repeat(250)));
   mkdirSync(home, { recursive: true });
   writeFileSync(join(home, 'config.json'), JSON.stringify({ version: 1, daemon: { mcp: { enabled: true } } }, null, 2) + '\n', { mode: 0o600 });
   const binDir = join(home, 'bin');

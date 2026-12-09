@@ -21,7 +21,9 @@ live `PASEO_HOME`, managed runtime or enabled service therefore cannot reach
 test fixtures, so no manual `env -i`/`mktemp` wrapper is needed. CI also supplies an outer temporary home around its direct wrapper invocation;
 the wrapper still isolates the test child. The
 canonical-fixture check currently requires `tmpdir()` to resolve to `/tmp`;
-local runs here use that default.
+the wrapper sets `TMPDIR` to the real path of `/tmp` for the test child (on
+macOS `/tmp` is a symlink to `/private/tmp`, and the product compares
+realpaths).
 
 Run one file (or a few) through the same wrapper; arguments are passed to
 `node --test` after the isolation is set up:

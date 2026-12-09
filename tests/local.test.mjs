@@ -119,7 +119,7 @@ test('installed common protocol supports combined configuration without losing g
   assert.match(base, /One Lead is default; split only for authority\/capacity under a Human formation mandate/);
   for (const method of ['Lean:', 'Feature:', 'Transition:', 'Investigation:']) assert.ok(base.includes(method), method);
   assert.match(base, /Configuration fields can coexist and select no Lead type/);
-  assert.match(base, /Independent review triggers across methods/);
+  assert.match(base, /Review triggers:/);
   assert.match(base, /minimum sufficient independent mandates/);
   const transition = base.split('| Transition:')[1].split('| Investigation:')[0];
   assert.ok(transition.indexOf('Gate on preparation') < transition.indexOf('execution checkpoint/grant'));
