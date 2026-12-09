@@ -526,20 +526,51 @@ export function makeExecutables(opts = {}) {
 // Fake daemon — real store semantics + injectable failures
 // ---------------------------------------------------------------------------
 
+// The pinned Paseo host (0.15.2) predates `extends: "cursor"` and its persisted schema rejects it, while the
+// plugin targets a host that routes that base to its Cursor ACP client under the ACP rules. When the real
+// store backs the daemon, the owned Cursor aliases cross that boundary as `acp` and come back as `cursor`.
+const retargetCursorAliases = (value, from, to) => {
+  const walk = node => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!isRecord(node)) return;
+    for (const [key, entry] of Object.entries(node)) {
+      if (/^slp-cursor-/.test(key) && isRecord(entry) && entry.extends === from) entry.extends = to;
+      else walk(entry);
+    }
+  };
+  const copy = structuredClone(value);
+  walk(copy);
+  return copy;
+};
+
+// The store reloads config.json on construction and on every patch, so the file crosses the boundary too.
+function retargetDisk(home, from, to) {
+  const file = join(home, 'config.json');
+  if (!existsSync(file)) return;
+  const text = readFileSync(file, 'utf8');
+  const next = `${JSON.stringify(retargetCursorAliases(JSON.parse(text), from, to), null, 2)}\n`;
+  if (next !== text) writeFileSync(file, next, { mode: 0o600 });
+}
+
 export async function makeDaemon(t, home, opts = {}) {
   const backend = await loadRealBackend();
   let store;
   let using = 'mini';
   if (backend && !opts.forceMini) {
-    const persisted = backend.loadPersistedConfig(home);
-    store = new backend.DaemonConfigStore(home, initialMutable(persisted, opts.overrides), undefined, {
-      startupPersisted: persisted,
-      relayEnabledMutable: true,
-    });
+    retargetDisk(home, 'cursor', 'acp');
+    try {
+      const persisted = backend.loadPersistedConfig(home);
+      store = new backend.DaemonConfigStore(home, initialMutable(persisted, opts.overrides), undefined, {
+        startupPersisted: persisted,
+        relayEnabledMutable: true,
+      });
+    } finally { retargetDisk(home, 'acp', 'cursor'); }
     using = 'real';
   } else {
     store = new MiniStore(home, opts.overrides);
   }
+  const toStore = using === 'real' ? patch => retargetCursorAliases(patch, 'cursor', 'acp') : patch => patch;
+  const fromStore = using === 'real' ? config => retargetCursorAliases(config, 'acp', 'cursor') : config => config;
   const patchCalls = [];
   let getCalls = 0;
   // Agents the host lists for activation; `opts.agents` is an array of
@@ -573,7 +604,7 @@ export async function makeDaemon(t, home, opts = {}) {
     config: {
       async get(requestId) {
         getCalls += 1;
-        return { requestId: requestId ?? randomUUID(), config: store.get() };
+        return { requestId: requestId ?? randomUUID(), config: fromStore(store.get()) };
       },
       patch(patch, requestId) {
         const index = patchCalls.length;
@@ -583,9 +614,10 @@ export async function makeDaemon(t, home, opts = {}) {
         return (async () => {
           if (script === 'reject') throw new Error('injected patch rejection');
           if (script === 'hang') return new Promise(() => {});
-          await store.patch(patch);
+          if (using === 'real') retargetDisk(home, 'cursor', 'acp');
+          try { await store.patch(toStore(patch)); } finally { if (using === 'real') retargetDisk(home, 'acp', 'cursor'); }
           if (script === 'apply-then-reject') throw new Error('injected lost response');
-          return { requestId: requestId ?? randomUUID(), config: store.get() };
+          return { requestId: requestId ?? randomUUID(), config: fromStore(store.get()) };
         })();
       },
     },
