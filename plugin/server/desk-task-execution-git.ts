@@ -47,10 +47,14 @@ type EntryMap = Map<string, RepoEntry>;
 export const entryMap = (measure: RepositoryMeasure): EntryMap =>
   new Map(measure.entries.map(entry => [entry.path, entry]));
 
-const entryKey = (entry: RepoEntry | undefined): string | null => {
+// Git records no symlink permission bits and hosts differ (0o777 Linux, 0o755 macOS), so a symlink's mode never keys it.
+export const contentKey = (kind: string, sha256: string | null | undefined, mode: number | null | undefined): string =>
+  `${kind}:${sha256}:${kind === "symlink" ? 0o777 : mode}`;
+
+export const entryKey = (entry: RepoEntry | undefined): string | null => {
   if (entry === undefined || "deleted" in entry) return null;
   if (entry.kind === "gitlink") return `gitlink:${entry.indexOid ?? "none"}:${entry.state}`;
-  return `${entry.kind}:${entry.sha256}:${entry.mode}`;
+  return contentKey(entry.kind, entry.sha256, entry.mode);
 };
 
 export const entriesEqual = (a: RepoEntry | undefined, b: RepoEntry | undefined): boolean =>
@@ -305,7 +309,7 @@ export function expectedStageMap(targetBase: RepositoryMeasure, delta: Delta): M
   }
   for (const entry of delta.entries) {
     if (entry.op === "delete") expected.delete(entry.path);
-    else expected.set(entry.path, `${entry.kind}:${entry.sha256}:${entry.mode}`);
+    else expected.set(entry.path, contentKey(entry.kind, entry.sha256, entry.mode));
   }
   return expected;
 }

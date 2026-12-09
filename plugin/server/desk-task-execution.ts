@@ -51,7 +51,7 @@ import { assignmentEpisode } from "./desk-episode.ts";
 import {
   adapterPaths, applyDeltaToTarget, backupDeltaPaths, computeDelta,
   constrainDelta, expectedStageMap, materializeIsolatedPlacement,
-  materializeStage, scanUnsupported, stageMatches,
+  contentKey, entryKey, materializeStage, scanUnsupported, stageMatches,
   threeWay, DEFAULT_IO_LIMITS, planBackupDeltaPaths, backupManifestBytes, verifyBackupIntegrity,
   recoveryMapBytes, parseRecoveryMap, recoveryMapSha256, collectCleanupInventoryBytes,
 } from "./desk-task-execution-git.ts";
@@ -1446,7 +1446,7 @@ function recoveryEvidence(ctx: RunnerCtx, deps: TaskExecutionDeps, row: DeskTask
   if (JSON.stringify(manifest.entries.map((entry: {path: string}) => entry.path).sort()) !== JSON.stringify(changed)) throw new Error("RECOVERY_INTEGRITY: backup path account mismatch");
   for (const entry of manifest.entries) {
     const key = original.map.get(entry.path);
-    if (entry.existed ? key !== `${entry.kind}:${entry.sha256}:${entry.mode}` : key !== undefined) throw new Error("RECOVERY_INTEGRITY: backup differs from admitted original");
+    if (entry.existed ? key !== contentKey(entry.kind, entry.sha256, entry.mode) : key !== undefined) throw new Error("RECOVERY_INTEGRITY: backup differs from admitted original");
   }
   if (!backupManifestBytes(manifest.entries).equals(manifestBytes)) throw new Error("RECOVERY_INTEGRITY: noncanonical manifest");
   return {plan, original, combined};
@@ -2200,7 +2200,7 @@ export function createTaskObserver(ctx: RunnerCtx, deps: TaskExecutionDeps): Tas
           const want = expected.get(path);
           if (want === undefined) return entry !== undefined && !("deleted" in entry);
           return entry === undefined || "deleted" in entry || entry.kind === "gitlink"
-            || `${entry.kind}:${entry.sha256}:${entry.mode}` !== want;
+            || entryKey(entry) !== want;
         });
         report.available = mismatches.length === 0;
         report.actualTargetPin = {
