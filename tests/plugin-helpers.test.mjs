@@ -597,7 +597,7 @@ test('tiny policy keeps protocol-owned ceremony separate from required gates and
   assert.match(lead, /Read \.paseo-slp\/workspace-protocol\.md fully on assignment entry/);
   assert.match(protocol, /Lean: short inline brief\/formation/);
   assert.match(protocol, /Peer is default; direct Lead writes need the grant below/);
-  assert.match(protocol, /Independent review triggers across methods/);
+  assert.match(protocol, /Review triggers:/);
   assert.match(protocol, /one authorized writer's edit\/check loop/);
   assert.match(protocol, /paused stable candidate, actual proof and in-session handback/);
   assert.match(protocol, /Lead inspection\/Gate\/verdict/);
