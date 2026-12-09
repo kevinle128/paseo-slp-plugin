@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createHash } from 'node:crypto';
@@ -15,11 +15,22 @@ const timestamp = () => new Date().toISOString();
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
+// Linux exposes process facts under /proc; other hosts (macOS) have none, so ask ps and lsof by absolute path (the watcher runs with a minimal PATH).
+function processFacts(pid) {
+  if (process.platform === 'linux') {
+    return { args: readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'), cwd: realpathSync(`/proc/${pid}/cwd`) };
+  }
+  const args = execFileSync('/bin/ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).trim().split(' ');
+  const cwd = execFileSync('/usr/sbin/lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'], { encoding: 'utf8' })
+    .split('\n').find(line => line.startsWith('n'))?.slice(1);
+  return { args, cwd: cwd && realpathSync(cwd) };
+}
+
 function verifyWait(ready, config) {
   check(Number.isSafeInteger(ready.pid) && ready.pid > 0, 'Invalid wait PID');
-  const args = readFileSync(`/proc/${ready.pid}/cmdline`, 'utf8').split('\0');
+  const { args, cwd } = processFacts(ready.pid);
   check(args.includes(join(config.directory, 'readiness.json')) && args.includes(config.token), 'Wait process does not match this trial');
-  check(realpathSync(`/proc/${ready.pid}/cwd`) === realpathSync(config.workspace), 'Wait process belongs to another workspace');
+  check(cwd === realpathSync(config.workspace), 'Wait process belongs to another workspace');
 }
 
 export async function watchStop(config, options = {}) {
