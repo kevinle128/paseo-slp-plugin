@@ -26,7 +26,7 @@ const kind = process.argv.includes('--version') ? 'version' : process.argv.inclu
 appendFileSync(process.env.TEST_CAPTURE + '.roots', JSON.stringify({
   kind, root, exists: existsSync(root), mode: existsSync(root) ? statSync(root).mode & 0o777 : null,
   entries: existsSync(root + '/config') ? readdirSync(root + '/config') : [],
-  token: existsSync(root + '/antigravity-cli/antigravity-oauth-token') ? readlinkSync(root + '/antigravity-cli/antigravity-oauth-token') : null,
+  token: lstatSync(root + '/antigravity-cli/antigravity-oauth-token', { throwIfNoEntry: false }) ? readlinkSync(root + '/antigravity-cli/antigravity-oauth-token') : null,
 }) + '\\n');
 if (process.env.TEST_HANG_PROBE && kind !== 'driver') { writeFileSync(process.env.TEST_CAPTURE + '.pid', String(process.pid)); setInterval(() => {}, 1000); await new Promise(() => {}); }
 if (kind === 'version') { console.log(${JSON.stringify(version)}); process.exit(0); }
