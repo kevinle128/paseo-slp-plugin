@@ -208,7 +208,9 @@ async function main() {
   const pinOf = s => (s.error ? { error: s.error } : { head: s.head, sha256: s.sha256 });
 
   const home = mkdtempSync(join(tmpdir(), 'slp-test-home-'));
-  const clean = { PASEO_HOME: home, PATH: process.env.PATH ?? '' };
+  // Children get the canonical /tmp: on macOS /tmp is a symlink to /private/tmp, and fixtures
+  // compare paths the product has already resolved with realpath.
+  const clean = { PASEO_HOME: home, PATH: process.env.PATH ?? '', TMPDIR: realpathSync('/tmp') };
   if (process.env.HOME) clean.HOME = process.env.HOME;
   if (process.env.PASEO_CLI_MODULES !== undefined) clean.PASEO_CLI_MODULES = process.env.PASEO_CLI_MODULES;
   const startedAt = new Date();
