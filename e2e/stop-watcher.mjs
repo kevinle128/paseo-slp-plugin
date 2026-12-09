@@ -16,20 +16,22 @@ const check = (ok, message) => { if (!ok) throw new Error(message); };
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // Linux exposes process facts under /proc; other hosts (macOS) have none, so ask ps and lsof by absolute path (the watcher runs with a minimal PATH).
+// ps joins argv with spaces, so off Linux an argument matches only as a whole space-bounded run of the full command line (-ww: never truncated by COLUMNS).
 function processFacts(pid) {
   if (process.platform === 'linux') {
-    return { args: readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'), cwd: realpathSync(`/proc/${pid}/cwd`) };
+    const args = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
+    return { hasArg: value => args.includes(value), cwd: realpathSync(`/proc/${pid}/cwd`) };
   }
-  const args = execFileSync('/bin/ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).trim().split(' ');
+  const command = ` ${execFileSync('/bin/ps', ['-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).trim()} `;
   const cwd = execFileSync('/usr/sbin/lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'], { encoding: 'utf8' })
     .split('\n').find(line => line.startsWith('n'))?.slice(1);
-  return { args, cwd: cwd && realpathSync(cwd) };
+  return { hasArg: value => command.includes(` ${value} `), cwd: cwd && realpathSync(cwd) };
 }
 
 function verifyWait(ready, config) {
   check(Number.isSafeInteger(ready.pid) && ready.pid > 0, 'Invalid wait PID');
-  const { args, cwd } = processFacts(ready.pid);
-  check(args.includes(join(config.directory, 'readiness.json')) && args.includes(config.token), 'Wait process does not match this trial');
+  const { hasArg, cwd } = processFacts(ready.pid);
+  check(hasArg(join(config.directory, 'readiness.json')) && hasArg(config.token), 'Wait process does not match this trial');
   check(cwd === realpathSync(config.workspace), 'Wait process belongs to another workspace');
 }
 

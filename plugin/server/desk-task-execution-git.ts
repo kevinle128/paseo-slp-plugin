@@ -75,7 +75,8 @@ export type Delta = {
 };
 
 /** BASE → RESULT over the measured entry maps. Unsupported shapes surface
- *  separately via scanUnsupported — delta carries file/symlink only. */
+ *  separately via scanUnsupported — delta carries file/symlink only. Symlink
+ *  modes are normalized like contentKey so the digest is host-independent. */
 export function computeDelta(base: RepositoryMeasure, result: RepositoryMeasure): Delta {
   const baseMap = entryMap(base);
   const resultMap = entryMap(result);
@@ -91,7 +92,7 @@ export function computeDelta(base: RepositoryMeasure, result: RepositoryMeasure)
     if (beforeKey === null && afterKey !== null && after !== undefined && "kind" in after) {
       entries.push({
         path, op: "add", kind: after.kind === "symlink" ? "symlink" : "file",
-        sha256: after.sha256, mode: after.mode,
+        sha256: after.sha256, mode: after.kind === "symlink" ? 0o777 : after.mode,
       });
       continue;
     }
@@ -102,7 +103,7 @@ export function computeDelta(base: RepositoryMeasure, result: RepositoryMeasure)
     if (after !== undefined && "kind" in after) {
       entries.push({
         path, op: "modify", kind: after.kind === "symlink" ? "symlink" : "file",
-        sha256: after.sha256, mode: after.mode,
+        sha256: after.sha256, mode: after.kind === "symlink" ? 0o777 : after.mode,
       });
     }
   }
