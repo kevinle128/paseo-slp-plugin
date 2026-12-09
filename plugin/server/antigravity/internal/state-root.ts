@@ -111,7 +111,9 @@ export function newStateRootId(): string {
 // they are proven read-only. A new top-level link therefore needs a release.
 // agy rewrites config.json, projects/ and .migrated at start-up, so config.json
 // is copied once (user settings still apply) and the rest is created per root.
+// The sign-in file is linked too: agy keeps its login there when it does not use the keychain.
 const SHARED_ROOT_ENTRIES = ["GEMINI.md", "skills", "extensions", "policies", "commands"];
+const SHARED_STORE_ENTRIES = ["antigravity-oauth-token"];
 const SHARED_CONFIG_ENTRIES = ["mcp_config.json", "hooks.json", "GEMINI.md", "skills", "plugins", "node_modules", "sidecars", "import_manifest.json"];
 
 function ignoreCode<T>(code: string, fallback: T): (error: unknown) => T {
@@ -136,6 +138,9 @@ async function populate(root: string, sharedHome: string): Promise<void> {
   const config = join(root, "config");
   await mkdir(config, { recursive: true, mode: 0o700 });
   await linkExisting(sharedHome, root, SHARED_ROOT_ENTRIES);
+  const store = join(root, "antigravity-cli");
+  await mkdir(store, { recursive: true, mode: 0o700 });
+  await linkExisting(join(sharedHome, "antigravity-cli"), store, SHARED_STORE_ENTRIES);
   const sharedConfig = join(sharedHome, "config");
   await linkExisting(sharedConfig, config, SHARED_CONFIG_ENTRIES);
   // EEXIST: this seat already owns a copy. ENOENT: the user has no config.json.
