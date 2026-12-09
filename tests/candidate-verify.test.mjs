@@ -1119,8 +1119,12 @@ test('static — the predicate catches an injected receipt.json literal', () => 
 // R2-C1 — the test writes nothing into the repo tree: the artifact bytes are
 // asserted in memory and dropped into the (cleaned) fixture dir for
 // inspection, so a clean checkout without .local-checks passes on CI.
-const CANONICAL_LITERAL_BYTES = 4748;
-const CANONICAL_LITERAL_SHA256 = 'bdbc72dcb3d9ef31fc38c9e5591dd6575bf4a467ca5007e30aefbf7263da9bc3';
+// The fixture's own path is embedded in the report bytes and in the view, so the pin
+// depends on the real path of tmpdir(): /tmp on Linux, /private/tmp on macOS.
+const CANONICAL_LITERALS = {
+  '/tmp': { bytes: 4748, sha256: 'bdbc72dcb3d9ef31fc38c9e5591dd6575bf4a467ca5007e30aefbf7263da9bc3' },
+  '/private/tmp': { bytes: 4804, sha256: 'a4018eb139d7f114fc2c8f5b6b6adfae5a6a151e1756dfbfa327703010d93ce6' },
+};
 test('canonical representative fixture — reproducible bytes + sha256', async t => {
   const dir = join(tmpdir(), 'slp-p1-canonical-fixture');
   rmSync(dir, { recursive: true, force: true });
@@ -1144,6 +1148,8 @@ test('canonical representative fixture — reproducible bytes + sha256', async t
   const bytes = Buffer.from(`${JSON.stringify(canonical, null, 2)}\n`, 'utf8');
   writeFileSync(join(w.dir, 'canonical-fixture.json'), bytes);
   t.diagnostic(`canonical-fixture bytes=${bytes.length} sha256=${sha256hex(bytes)} (artifact at ${join(w.dir, 'canonical-fixture.json')} during the run)`);
-  assert.equal(bytes.length, CANONICAL_LITERAL_BYTES);
-  assert.equal(sha256hex(bytes), CANONICAL_LITERAL_SHA256, 'canonical fixture bytes drifted — re-derive and re-pin if the view change is intended');
+  const literal = CANONICAL_LITERALS[realpathSync(tmpdir())];
+  assert.ok(literal, `no canonical pin for tmpdir ${realpathSync(tmpdir())}`);
+  assert.equal(bytes.length, literal.bytes);
+  assert.equal(sha256hex(bytes), literal.sha256, 'canonical fixture bytes drifted — re-derive and re-pin if the view change is intended');
 });
