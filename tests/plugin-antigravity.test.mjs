@@ -26,6 +26,7 @@ const kind = process.argv.includes('--version') ? 'version' : process.argv.inclu
 appendFileSync(process.env.TEST_CAPTURE + '.roots', JSON.stringify({
   kind, root, exists: existsSync(root), mode: existsSync(root) ? statSync(root).mode & 0o777 : null,
   entries: existsSync(root + '/config') ? readdirSync(root + '/config') : [],
+  token: lstatSync(root + '/antigravity-cli/antigravity-oauth-token', { throwIfNoEntry: false }) ? readlinkSync(root + '/antigravity-cli/antigravity-oauth-token') : null,
 }) + '\\n');
 if (process.env.TEST_HANG_PROBE && kind !== 'driver') { writeFileSync(process.env.TEST_CAPTURE + '.pid', String(process.pid)); setInterval(() => {}, 1000); await new Promise(() => {}); }
 if (kind === 'version') { console.log(${JSON.stringify(version)}); process.exit(0); }
@@ -327,6 +328,25 @@ test('every seat driver runs in its own private state root that links the shared
   assert.equal(existsSync(join(root, 'config', '.migrated')), false, 'agy-owned bookkeeping is not shared');
   assert.equal(lstatSync(join(root, 'antigravity-cli')).isSymbolicLink(), false, 'conversations stay private: nothing links the shared store');
   assert.equal(existsSync(join(f.sharedHome, 'antigravity-cli')), false, 'a seat never writes into the shared store');
+});
+
+test('the agy sign-in file is linked into seat and probe roots only when the user has one', async t => {
+  const f = fakeAgy(t);
+  mkdirSync(join(f.sharedHome, 'antigravity-cli'));
+  const token = join(f.sharedHome, 'antigravity-cli', 'antigravity-oauth-token');
+  writeFileSync(token, 'signed in');
+  const { connection } = await connect(t, f);
+  await exchange(connection, { type: 'session.open', requestId: 'a', sessionId: 'a', config: seatConfig(f) }, e => e.type === 'session.opened');
+  assert.ok(f.roots().length >= 2);
+  for (const r of f.roots()) assert.equal(r.token, token, r.kind + ' root links the sign-in file, not a copy');
+});
+
+test('no sign-in link is created when the user keeps the login elsewhere', async t => {
+  const f = fakeAgy(t);
+  const { connection } = await connect(t, f);
+  await exchange(connection, { type: 'session.open', requestId: 'a', sessionId: 'a', config: seatConfig(f) }, e => e.type === 'session.opened');
+  assert.ok(f.roots().length >= 2);
+  for (const r of f.roots()) assert.equal(r.token, null);
 });
 
 test('a retained v4 session reopens the same state root and conversation', async t => {
