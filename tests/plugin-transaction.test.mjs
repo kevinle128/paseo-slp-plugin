@@ -27,6 +27,7 @@ import { createStateStore } from '../plugin/server/state-store.ts';
 import {
   assertPersistedCompatible,
   applyProfilePrefs,
+  classifyState,
   desiredProfiles,
   desiredProviderEntries,
   patchForDirection,
@@ -1456,4 +1457,94 @@ test('effective backend marker', async t => {
   const home = makeHome(t);
   const daemon = await makeDaemon(t, home);
   console.info(`daemon config backend for this run: ${daemon.__backend}`);
+});
+
+test('after a role apply, a tools switch that differs from the written injection flag is drift', async t => {
+  const home = makeHome(t);
+  const daemon = await makeDaemon(t, home, { forceMini: true });
+  const deps = makeDeps({ execOpts: { binaries: makeBinaries(t) } });
+  const manager = createManager(deps);
+  const first = await manager.activate(activateInput(home, deps.payload, randomUUID()), daemon);
+  assert.equal((await waitTerminal(manager, home, first.operation.operationId, daemon)).state, 'ACTIVE');
+  const config = readConfigJson(home);
+  config.daemon.tools = { groups: { schedules: false } };
+  writeFileSync(join(home, 'config.json'), JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+
+  const opId = randomUUID();
+  let plan;
+  const patch = daemon.config.patch;
+  daemon.config.patch = (...args) => {
+    plan = structuredClone(opOf(home, opId).plan);
+    return patch(...args);
+  };
+  await manager.activate({ ...activateInput(home, deps.payload, opId), profiles: { lead: { model: 'claude-opus-5-6' } } }, daemon);
+  const done = await waitTerminal(manager, home, opId, daemon);
+  assert.equal(done.operation.outcome, 'succeeded', JSON.stringify(done.conflicts));
+
+  const written = readConfigJson(home);
+  const live = (await daemon.config.get()).config;
+  const classify = edit => {
+    const raw = structuredClone(written);
+    edit(raw.daemon.tools);
+    return classifyState(raw, live, plan);
+  };
+  assert.equal(written.daemon.tools.enabled, written.daemon.mcp.injectIntoAgents);
+  assert.equal(classify(() => {}).class, 'after');
+  const flipped = classify(tools => { tools.enabled = false; });
+  assert.notEqual(flipped.class, 'after');
+  assert.ok(flipped.problems.includes('disk-after: daemon.tools.enabled'), flipped.problems.join('; '));
+  const regrouped = classify(tools => { tools.groups.schedules = true; });
+  assert.notEqual(regrouped.class, 'after');
+  assert.ok(regrouped.problems.includes('disk-after: unrelated persisted config changed'), regrouped.problems.join('; '));
+});
+
+test('deactivate is refused while session recap names an owned provider', async t => {
+  const home = makeHome(t);
+  const daemon = await makeDaemon(t, home, { forceMini: true });
+  const deps = makeDeps({ execOpts: { binaries: makeBinaries(t) } });
+  const manager = createManager(deps);
+  const act = await manager.activate(activateInput(home, deps.payload, randomUUID()), daemon);
+  const doneAct = await waitTerminal(manager, home, act.operation.operationId, daemon);
+  const config = readConfigJson(home);
+  config.agents.sessionRecap = { providers: { 'slp-codex-lead': { model: 'gpt-fixture' } } };
+  writeFileSync(join(home, 'config.json'), JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+  const patchesBefore = daemon.patchCalls.length;
+
+  const opId = randomUUID();
+  await manager.deactivate(deactivateInput(home, opId, doneAct.binding.bindingSha256), daemon);
+  const done = await waitTerminal(manager, home, opId, daemon);
+  assert.equal(done.operation.outcome, 'failed', JSON.stringify(done.conflicts));
+  assert.ok(opConflicts(home, opId).includes('DEPENDENT_REFERENCE'), JSON.stringify(done.conflicts));
+  assert.equal(daemon.patchCalls.length, patchesBefore);
+});
+
+test('the added host keys are validated as strictly as the host validates them', () => {
+  const recap = sessionRecap => ({ agents: { sessionRecap } });
+  const entry = value => recap({ providers: { claude: value } });
+  const tools = value => ({ daemon: { tools: value } });
+  const shownModels = value => ({ agents: { providers: { claude: { shownModels: value } } } });
+  for (const bad of [
+    recap({ future: 1 }),
+    entry({ model: 'm', future: 1 }),
+    entry({}),
+    entry({ model: '' }),
+    entry({ model: 'm', thinkingOptionId: '' }),
+    recap({ enabled: 'yes' }),
+    recap({ providers: [] }),
+    tools({ future: true }),
+    tools({ groups: { future: true } }),
+    tools({ enabled: 'yes' }),
+    tools({ groups: { schedules: 'no' } }),
+    { daemon: { relay: { requireProtectedSecurity: false, future: 1 } } },
+    { daemon: { relay: { requireProtectedSecurity: 'no' } } },
+    { agents: { metadataGeneration: { instructions: 'x', future: 1 } } },
+    { agents: { metadataGeneration: { instructions: 1 } } },
+    { agents: { future: 1 } },
+    shownModels('a'),
+    shownModels([1]),
+    shownModels(null),
+  ]) {
+    assert.throws(() => assertPersistedCompatible({ version: 1, ...bad }),
+      error => error.code === 'SCHEMA_LOSS', JSON.stringify(bad));
+  }
 });

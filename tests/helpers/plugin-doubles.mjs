@@ -255,7 +255,11 @@ function stripRemovedConfigFields(parsed) {
 function mergeMutableDaemonPatch(persistedDaemon, patch, persistRelayEnabled) {
   const next = { ...persistedDaemon };
   if (persistRelayEnabled && patch.relay?.enabled !== undefined) next.relay = { ...next.relay, enabled: patch.relay.enabled };
-  if (patch.mcp?.injectIntoAgents !== undefined) next.mcp = { ...next.mcp, injectIntoAgents: patch.mcp.injectIntoAgents };
+  if (patch.mcp?.injectIntoAgents !== undefined) {
+    next.mcp = { ...next.mcp, injectIntoAgents: patch.mcp.injectIntoAgents };
+    // Newer hosts keep a copy of the flag in daemon.tools when that block exists.
+    if (next.tools !== undefined) next.tools = { ...next.tools, enabled: patch.mcp.injectIntoAgents };
+  }
   if (patch.browserTools?.enabled !== undefined) next.browserTools = { ...next.browserTools, enabled: patch.browserTools.enabled };
   if (patch.autoArchiveAfterMerge !== undefined) next.autoArchiveAfterMerge = patch.autoArchiveAfterMerge;
   if (patch.enableTerminalAgentHooks !== undefined) next.enableTerminalAgentHooks = patch.enableTerminalAgentHooks;
@@ -278,8 +282,19 @@ function mergeMutableAgentPatch(persistedAgents, patch, removeProviders) {
   } else if (removeProviders.length > 0 && persistedAgents?.metadataGeneration?.providers) {
     const removed = new Set(removeProviders);
     next.metadataGeneration = {
+      ...persistedAgents.metadataGeneration,
       providers: persistedAgents.metadataGeneration.providers.filter(entry => !removed.has(entry.provider)),
     };
+  }
+  // Newer hosts drop recap entries of removed providers, then an empty recap object.
+  if (removeProviders.length > 0 && next.sessionRecap) {
+    const recap = { ...next.sessionRecap };
+    if (recap.providers) {
+      recap.providers = { ...recap.providers };
+      for (const id of removeProviders) delete recap.providers[id];
+    }
+    if (Object.keys(recap).length > 0) next.sessionRecap = recap;
+    else delete next.sessionRecap;
   }
   if (patch.skills?.selection !== undefined) next.skills = { selection: patch.skills.selection };
   return Object.keys(next).length > 0 ? next : undefined;

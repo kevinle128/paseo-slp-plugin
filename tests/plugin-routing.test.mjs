@@ -29,6 +29,7 @@ import {
   makeDeps,
   makeHome,
   opConflicts,
+  opOf,
   readConfigJson,
   readReceipt,
   slpProvidersOf,
@@ -848,4 +849,124 @@ test('legacy optionIds migrates to a single optionId — ≤1 normalizes, >1 fai
   const wire = PeerPool.safeParse(ambiguous);
   assert.equal(wire.success, false);
   assert.match(JSON.stringify(wire.error.issues), /exactly one/);
+});
+
+// ---------------------------------------------------------------------------
+// Config keys that newer hosts write must survive a role-profile apply
+// ---------------------------------------------------------------------------
+
+const editConfig = (home, edit) => {
+  const config = readConfigJson(home);
+  edit(config);
+  writeFileSync(join(home, 'config.json'), JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+};
+const claudeRouting = version => [
+  { family: 'claude', model: `claude-sonnet-${version}` },
+  { family: 'claude', model: `claude-opus-${version}` },
+];
+
+// Activates with 5.5 routing, adds host-written keys, then activates the 5.6
+// routing. The keys go in after the daemon double exists, so a refusal comes
+// from the manager and not from the double's own config load.
+async function rebindWithHostKeys(t, addKeys, { initialConfig, first = claudeRouting('5-5'), next } = {}) {
+  const home = makeHome(t, initialConfig);
+  const daemon = await makeDaemon(t, home, { forceMini: true });
+  const deps = makeDeps({ execOpts: { binaries: makeBinaries(t) } });
+  const manager = createManager(deps);
+  const store = createStateStore();
+  await setRouting(store, home, ...first);
+  const initial = await manager.activate(activateInput(home, deps.payload, randomUUID()), daemon);
+  assert.equal((await waitTerminal(manager, home, initial.operation.operationId, daemon)).state, 'ACTIVE');
+
+  editConfig(home, addKeys);
+  const before = readFileSync(join(home, 'config.json'), 'utf8');
+  const patchesBefore = daemon.patchCalls.length;
+  await setRouting(store, home, ...(next ?? claudeRouting('5-6').map(choice => ({ ...choice, thinkingOptionId: 'medium' }))));
+  const rebind = await manager.activate(activateInput(home, deps.payload, randomUUID()), daemon);
+  const done = await waitTerminal(manager, home, rebind.operation.operationId, daemon);
+  return { home, daemon, done, before, patchesBefore };
+}
+
+const assertRoleProfilesMoved = ({ home, done }) => {
+  assert.equal(done.operation.outcome, 'succeeded', JSON.stringify(done.conflicts));
+  assert.equal(done.state, 'ACTIVE', JSON.stringify(done.conflicts));
+  const profiles = readConfigJson(home).daemon.agentProfiles;
+  for (const [id, model] of [['slp-supervisor', 'claude-sonnet-5-6'], ['slp-lead', 'claude-opus-5-6']]) {
+    const profile = profiles.find(p => p.id === id);
+    assert.equal(profile.model, model, id);
+    assert.equal(profile.thinkingOptionId, 'medium', id);
+  }
+};
+
+test('role profiles move to the new models while session recap settings stay unchanged', async t => {
+  const sessionRecap = {
+    enabled: true,
+    changedAt: '2026-12-01T00:00:00.000Z',
+    providers: { claude: { model: 'claude-haiku-5-5', thinkingOptionId: 'low' }, codex: { model: null } },
+  };
+  const result = await rebindWithHostKeys(t, config => { config.agents.sessionRecap = sessionRecap; });
+  assertRoleProfilesMoved(result);
+  assert.deepEqual(readConfigJson(result.home).agents.sessionRecap, sessionRecap);
+});
+
+for (const [name, addKeys, read, expected] of [
+  ['a recap switch without providers', c => { c.agents.sessionRecap = { enabled: false, changedAt: '2026-12-01T00:00:00.000Z' }; },
+    c => c.agents.sessionRecap, { enabled: false, changedAt: '2026-12-01T00:00:00.000Z' }],
+  ['an empty recap object', c => { c.agents.sessionRecap = {}; }, c => c.agents.sessionRecap ?? {}, {}],
+  ['metadata generation instructions', c => { c.agents.metadataGeneration.instructions = 'Write short titles.'; },
+    c => c.agents.metadataGeneration,
+    { providers: [{ provider: 'claude', model: 'claude-haiku-5-5' }], instructions: 'Write short titles.' }],
+  ['the relay security switch', c => { c.daemon.relay = { requireProtectedSecurity: false }; },
+    c => c.daemon.relay, { requireProtectedSecurity: false }],
+  ['the shown models of another provider', c => { c.agents.providers['fixture-proxy'].shownModels = ['claude-opus-5-6']; },
+    c => c.agents.providers['fixture-proxy'].shownModels, ['claude-opus-5-6']],
+]) {
+  test(`role profiles apply when the host config holds ${name}`, async t => {
+    const result = await rebindWithHostKeys(t, addKeys, {
+      initialConfig: {
+        version: 1,
+        daemon: { mcp: { enabled: true } },
+        agents: {
+          providers: { 'fixture-proxy': { extends: 'claude', label: 'Fixture Proxy' } },
+          metadataGeneration: { providers: [{ provider: 'claude', model: 'claude-haiku-5-5' }] },
+        },
+      },
+    });
+    assertRoleProfilesMoved(result);
+    assert.deepEqual(read(readConfigJson(result.home)), expected);
+  });
+}
+
+for (const [name, tools] of [
+  ['tool groups only', { groups: { schedules: false } }],
+  ['the tools switch on', { enabled: true }],
+]) {
+  test(`role profiles apply when the host config holds ${name}`, async t => {
+    const result = await rebindWithHostKeys(t, config => { config.daemon.tools = tools; });
+    assertRoleProfilesMoved(result);
+    const written = readConfigJson(result.home).daemon.tools;
+    assert.equal(written.enabled, true);
+    assert.deepEqual(written.groups, tools.groups);
+  });
+}
+
+test('a recap entry for a provider the new routing removes is refused before any write', async t => {
+  const result = await rebindWithHostKeys(t,
+    config => { config.agents.sessionRecap = { providers: { 'slp-codex-lead': { model: 'gpt-fixture' } } }; },
+    { first: [{ family: 'claude', model: 'claude-sonnet-5-5' }, { family: 'codex', model: 'gpt-fixture' }] });
+  const { home, daemon, done, before, patchesBefore } = result;
+  assert.equal(done.operation.outcome, 'failed', JSON.stringify(done.conflicts));
+  const { conflicts } = opOf(home, done.operation.operationId);
+  const conflict = conflicts.find(c => c.code === 'DEPENDENT_REFERENCE');
+  assert.ok(conflict, JSON.stringify(conflicts));
+  assert.match(conflict.message, /agents\.sessionRecap\.providers\.slp-codex-lead/);
+  assert.equal(daemon.patchCalls.length, patchesBefore);
+  assert.equal(readFileSync(join(home, 'config.json'), 'utf8'), before);
+});
+
+test('a recap entry for a provider the new routing keeps survives the apply', async t => {
+  const entry = { providers: { 'slp-claude-lead': { model: 'claude-haiku-5-5' } } };
+  const result = await rebindWithHostKeys(t, config => { config.agents.sessionRecap = entry; });
+  assertRoleProfilesMoved(result);
+  assert.deepEqual(readConfigJson(result.home).agents.sessionRecap, entry);
 });

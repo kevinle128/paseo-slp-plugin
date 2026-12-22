@@ -19,8 +19,10 @@ needs a Paseo host that accepts `extends: cursor`, such as the
 activation always writes the three Cursor entries, disabled when no
 `cursor-agent` is found.
 
-The plugin's own config validator follows the pinned host schema, with one
-addition: it accepts `extends: cursor` only on the three owned Cursor IDs and
+The plugin's own config validator follows the pinned host schema, plus the
+keys that newer hosts persist (provider `shownModels`, session recap, metadata
+generation instructions, daemon tools, the relay security switch). For Cursor
+it has one addition: it accepts `extends: cursor` only on the three owned Cursor IDs and
 checks them under the `acp` label and command rules. Any other provider with
 `extends: cursor`, and any other unknown base, still fails with `SCHEMA_LOSS`.
 
