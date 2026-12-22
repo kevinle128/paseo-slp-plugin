@@ -263,6 +263,11 @@ export function extractProjection(rawJson: unknown, code: ConflictCode, ids: rea
  * missing/empty agents.providers and daemon.agentProfiles compare equal, and
  * empty agents / daemon.mcp / daemon containers are pruned so intentional
  * container creation does not masquerade as unrelated drift.
+ *
+ * daemon.tools.enabled is left out too: the host writes it as a copy of
+ * mcp.injectIntoAgents (the endpoint comparison checks its value). An empty
+ * daemon.tools or agents.sessionRecap object is pruned because the host does
+ * not keep it apart from an absent one.
  */
 export function unrelatedPersistedView(rawJson: unknown, ids: readonly string[] = OWNED_PROVIDER_IDS): unknown {
   if (persistedProviderIds(ids) === null) throw new Error("unknown projection domain");
@@ -275,6 +280,8 @@ export function unrelatedPersistedView(rawJson: unknown, ids: readonly string[] 
       for (const id of ids) delete providers.value[id];
       if (Object.keys(providers.value).length === 0) delete agents.value.providers;
     }
+    const recap = getKey(agents.value, "sessionRecap");
+    if (isRecord(recap.value) && Object.keys(recap.value).length === 0) delete agents.value.sessionRecap;
     if (Object.keys(agents.value).length === 0) delete clone.agents;
   }
   const daemon = getKey(clone, "daemon");
@@ -293,6 +300,11 @@ export function unrelatedPersistedView(rawJson: unknown, ids: readonly string[] 
     if (isRecord(mcp.value)) {
       delete mcp.value.injectIntoAgents;
       if (Object.keys(mcp.value).length === 0) delete daemon.value.mcp;
+    }
+    const tools = getKey(daemon.value, "tools");
+    if (isRecord(tools.value)) {
+      delete tools.value.enabled;
+      if (Object.keys(tools.value).length === 0) delete daemon.value.tools;
     }
     if (Object.keys(daemon.value).length === 0) delete clone.daemon;
   }

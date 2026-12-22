@@ -4,10 +4,11 @@
 // the single plain-JSON patch object that would reach `config.patch`. The
 // compatibility validator reproduces the pinned host's persisted schema and
 // migration behavior (S/persisted-config.js for @getpaseo/server 0.8.0), plus
-// the `extends: "cursor"` base of the Cursor aliases (see
-// HostProviderOverridesSchema), so a
-// field that host persistence would drop or reject is reported as SCHEMA_LOSS
-// before any mutation — the file is never "fixed" by stripping.
+// what newer hosts added and persist: the `extends: "cursor"` base of the Cursor
+// aliases, provider `shownModels`, session recap, metadata generation
+// instructions, daemon tools and the relay security switch. A field that host
+// persistence would drop or reject is reported as SCHEMA_LOSS before any
+// mutation — the file is never "fixed" by stripping.
 
 import { z } from "zod";
 import { join } from "node:path";
@@ -81,8 +82,10 @@ import {
 
 // ---------------------------------------------------------------------------
 // Pinned persisted-schema reproduction — @getpaseo/server 0.8.0
-// S/persisted-config.js. Kept byte-faithful in behavior: strict where the host
-// is strict, passthrough where the host passes through, same migrations.
+// S/persisted-config.js. Kept faithful in behavior: strict where the host is
+// strict, passthrough where the host passes through, same migrations. Keys that
+// newer hosts write are added with the newer host's rules, so a config those
+// hosts accept is not refused here.
 // ---------------------------------------------------------------------------
 
 const LogLevelSchema = z.enum(["trace", "debug", "info", "warn", "error", "fatal"]);
@@ -216,7 +219,22 @@ const StructuredGenerationProviderConfigSchema = z
   })
   .strict();
 const AgentMetadataGenerationSchema = z
-  .object({ providers: z.array(StructuredGenerationProviderConfigSchema).optional() })
+  .object({
+    providers: z.array(StructuredGenerationProviderConfigSchema).optional(),
+    instructions: z.string().optional(),
+  })
+  .strict();
+const AgentSessionRecapSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    changedAt: z.string().optional(),
+    providers: z
+      .record(
+        z.string(),
+        z.object({ model: z.string().min(1).nullable(), thinkingOptionId: z.string().min(1).optional() }).strict(),
+      )
+      .optional(),
+  })
   .strict();
 const BUILTIN_PROVIDER_IDS = ["claude", "codex", "copilot", "opencode", "pi", "omp"];
 
@@ -310,6 +328,10 @@ function stripRemovedConfigFields(parsed: unknown): unknown {
 // that base are checked under the ACP rules; every other entry, and every
 // other `extends` value, keeps the pinned rules. The parsed output carries the
 // recorded value, so persistence keeps it verbatim.
+//
+// The pinned rules also strip `shownModels`, which newer hosts persist. It is
+// checked as the host checks it and put back into the parsed entry.
+const ShownModelsSchema = z.array(z.string()).optional();
 const CURSOR_ALIAS_IDS: ReadonlySet<string> = new Set(ROLES.map(role => ownedProviderId("cursor", role)));
 const HostProviderOverridesSchema = z.unknown().transform((value, ctx) => {
   const aliases = isRecord(value)
@@ -327,6 +349,15 @@ const HostProviderOverridesSchema = z.unknown().transform((value, ctx) => {
     return z.NEVER;
   }
   for (const id of aliases) result.data[id] = { ...result.data[id], extends: PROVIDER_EXTENDS.cursor };
+  for (const [id, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (!isRecord(entry) || !Object.hasOwn(entry, "shownModels")) continue;
+    const shown = ShownModelsSchema.safeParse(entry.shownModels);
+    if (!shown.success) {
+      ctx.addIssue({ code: "custom", message: "Expected an array of strings", path: [id, "shownModels"] });
+      return z.NEVER;
+    }
+    result.data[id] = { ...result.data[id], shownModels: shown.data } as (typeof result.data)[string];
+  }
   return result.data;
 });
 
@@ -346,6 +377,21 @@ export const PinnedPersistedConfigSchema = z
             injectIntoAgents: z.boolean().optional(),
           })
           .passthrough()
+          .optional(),
+        tools: z
+          .object({
+            enabled: z.boolean().optional(),
+            groups: z
+              .object({
+                orchestration: z.boolean().optional(),
+                schedules: z.boolean().optional(),
+                changeRequests: z.boolean().optional(),
+                browser: z.boolean().optional(),
+              })
+              .strict()
+              .optional(),
+          })
+          .strict()
           .optional(),
         usage: z.object({ enabled: z.boolean().optional() }).strict().optional(),
         browserTools: z.object({ enabled: z.boolean().optional() }).passthrough().optional(),
@@ -368,6 +414,7 @@ export const PinnedPersistedConfigSchema = z
         relay: z
           .object({
             enabled: z.boolean().optional(),
+            requireProtectedSecurity: z.boolean().optional(),
             endpoint: z.string().optional(),
             publicEndpoint: z.string().optional(),
             useTls: z.boolean().optional(),
@@ -405,6 +452,7 @@ export const PinnedPersistedConfigSchema = z
         resumePrompt: z.string().optional(),
         catalogRefreshTimeoutMs: z.number().int().positive().max(2147483647).optional(),
         metadataGeneration: AgentMetadataGenerationSchema.optional(),
+        sessionRecap: AgentSessionRecapSchema.optional(),
         skills: z.object({ selection: AgentSkillSelectionSchema.optional() }).strict().optional(),
       })
       .strict()
@@ -884,6 +932,13 @@ function diskMatchesEndpoint(
   if (observedInject !== expectedInject) {
     problems.push("daemon.mcp.injectIntoAgents");
   }
+  // The host copies the injection flag into daemon.tools.enabled, so the
+  // unrelated-config hash leaves it out. Only the copy of this endpoint's flag
+  // is expected; any other value is drift.
+  const toolsEnabled = getPath(rawJson, ["daemon", "tools", "enabled"]);
+  if (toolsEnabled.present && toolsEnabled.value !== expectedInject) {
+    problems.push("daemon.tools.enabled");
+  }
   // Whole-array check: the recorded hash binds raw presence, but presence is
   // compared semantically here — an empty array satisfies either recorded
   // presence value (§8.3). A non-empty array forces present anyway.
@@ -1028,9 +1083,9 @@ export function patchForDirection(
 // Dependent references (collision rule 4 — before removal)
 // ---------------------------------------------------------------------------
 
-/** §6 check-before-removal: refuse while foreign profiles or
- *  metadataGeneration entries reference a provider the patch actually
- *  removes. `removedIds` is the patch's removal set — callers derive it the
+/** §6 check-before-removal: refuse while foreign profiles, session recap
+ *  entries or metadataGeneration entries reference a provider the patch
+ *  actually removes. `removedIds` is the patch's removal set — callers derive it the
  *  same way patchForDirection derives removeProviders (endpoint providers
  *  whose presence is absent); the default is the full owned set, which is
  *  what a deactivation removes. A reference to a provider the patch KEEPS
@@ -1052,6 +1107,19 @@ export function assertNoDependentReferences(
       );
     }
   });
+  // The host deletes session recap entries of removed providers.
+  const recap = getPath(rawJson, ["agents", "sessionRecap", "providers"]);
+  if (isRecord(recap.value)) {
+    for (const id of Object.keys(recap.value)) {
+      if (!owned.has(id)) continue;
+      const path = `agents.sessionRecap.providers.${id}`;
+      throw new OperationConflict(
+        "DEPENDENT_REFERENCE",
+        `session recap provider ${id} references an owned provider; remove ${path} before removal`,
+        { path },
+      );
+    }
+  }
   const metadata = getPath(rawJson, ["agents", "metadataGeneration", "providers"]);
   if (Array.isArray(metadata.value)) {
     metadata.value.forEach((entry, index) => {
@@ -1419,9 +1487,10 @@ export function planActivation(args: ActivationPlanArgs): PlanResult {
     raw.json, afterOwned, afterAllProfilesSha256, before.unrelatedPersistedSha256,
   ).match && effective.injectIntoAgents === true;
   // Owned ids the generation did not emit are removed by this patch. The §6
-  // check-before-removal guard applies to exactly that set: a foreign profile
-  // or metadataGeneration entry referencing a non-chosen provider would be
-  // stranded by a routing-driven removal, so the plan refuses first.
+  // check-before-removal guard applies to exactly that set: a foreign profile,
+  // session recap or metadataGeneration entry referencing a non-chosen provider
+  // would be stranded or deleted by a routing-driven removal, so the plan
+  // refuses first.
   const removedProviderIds = OWNED_PROVIDER_IDS.filter(id => desiredProviders[id] === undefined);
   if (removedProviderIds.length > 0 && !alreadyThere) {
     assertNoDependentReferences(raw.json, removedProviderIds);
