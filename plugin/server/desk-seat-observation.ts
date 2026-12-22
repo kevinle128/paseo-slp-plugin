@@ -1,5 +1,6 @@
 // Native seat observation shared by ordinary formation and managed tasks.
 // This module reads one fresh SDK snapshot; it owns no task state or effects.
+import { realpathSync } from "node:fs";
 import type { TaskAgentHandle } from "./desk-task-execution-host.ts";
 import { retrospectiveLabel } from "../shared/runtime/episode-labels.ts";
 
@@ -21,6 +22,14 @@ export const privateCreateError = (error: unknown, ticket: string | null, limit:
   const message = error instanceof Error ? error.message : String(error);
   return (ticket === null ? message : message.replaceAll(ticket, "[REDACTED]")).slice(0, limit);
 };
+
+/** Pins are canonical, but the host may report the symlink path a workspace
+ *  was opened with. Resolve at check time so a retargeted link stops matching. */
+function isDirectoryOf(reported: unknown, canonical: string): boolean {
+  if (reported === canonical) return true;
+  try { return typeof reported === "string" && realpathSync(reported) === canonical; }
+  catch { return false; }
+}
 
 /** Required evidence semantics: a field the snapshot does not report is
  *  missing evidence — uncertain — never an exact verified tuple. Optional
@@ -57,7 +66,7 @@ export async function verifySeat(
   if (agent.provider !== pin.provider) {
     mismatches.push(`provider:${agent.provider ?? "unreported"}`);
   }
-  if (agent.cwd !== pin.cwd) {
+  if (!isDirectoryOf(agent.cwd, pin.cwd)) {
     mismatches.push(`cwd:${agent.cwd ?? "unreported"}`);
   }
   if (agent.model === undefined || agent.model !== pin.model) {

@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { verifySeat } from '../plugin/server/desk-seat-observation.ts';
 
 const pin = {
@@ -118,4 +121,29 @@ test('private create tickets are redacted before refresh-error preview truncatio
   const rejected = snapshot(); rejected.cwd = `/tmp/${ticket}/${ticket}`;
   assert.deepEqual((await observe(rejected, pin, ticket)).mismatches,
     ['cwd:/tmp/[REDACTED]/[REDACTED]']);
+});
+
+function linkedDirectory(t) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'slp-seat-cwd-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const real = join(dir, 'real'), other = join(dir, 'other'), link = join(dir, 'link');
+  mkdirSync(real); mkdirSync(other);
+  return { dir, real, other, link };
+}
+
+test('an agent cwd that is a symlink to the pinned directory verifies', async t => {
+  const f = linkedDirectory(t);
+  symlinkSync(f.real, f.link);
+  const result = await observe({ ...snapshot(), cwd: f.link }, { ...pin, cwd: f.real });
+  assert.deepEqual(result.mismatches, []);
+  assert.equal(result.ok, true);
+});
+
+test('an agent cwd that resolves elsewhere or not at all is a mismatch', async t => {
+  const f = linkedDirectory(t);
+  symlinkSync(f.other, f.link);
+  for (const cwd of [f.link, f.other, join(f.dir, 'absent')]) {
+    const result = await observe({ ...snapshot(), cwd }, { ...pin, cwd: f.real });
+    assert.deepEqual(result.mismatches, [`cwd:${cwd}`]);
+  }
 });

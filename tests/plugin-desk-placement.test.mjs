@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lstatSync,mkdirSync,readFileSync,readdirSync,realpathSync,rmSync,symlinkSync,writeFileSync } from 'node:fs';
-import { join,resolve } from 'node:path';
+import { lstatSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,rmSync,symlinkSync,writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename,dirname,join,resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DeskSeatCreateInput } from '../plugin/shared/delegation.ts';
 import { createDeskOperations } from '../plugin/server/desk-operation.ts';
@@ -822,4 +823,89 @@ test('Lead placed in a registered submodule forms a Peer in the submodule worksp
  assert.equal(observed.source.repository,subDir);
  assert.equal(peerOut.phases.find(p=>p.name==='route-selected').value.route.optionId,'sub-peer');
  assert.equal(subMembers.length,2);
+});
+
+// The host reports a workspace opened through a symlink with that path string,
+// both in the workspace descriptor and in the created agent's cwd.
+function openThroughSymlink(f,workspaceId,directory){
+ const link=join(f.dir,'opened-link');symlinkSync(directory,link);
+ f.workspaces.get(workspaceId).workspaceDirectory=link;return link;
+}
+const retarget=(link,directory)=>{rmSync(link);symlinkSync(directory,link);};
+const callsOf=(f,kind)=>f.hostCalls.filter(c=>c.kind===kind);
+function assertFormed(f,out,workspaceId,cwd){
+ assert.equal(out.result.state,'awaiting-caller-delivery',JSON.stringify(out));
+ assert.equal(out.result.verification.ok,true);
+ assert.deepEqual(callsOf(f,'create').map(c=>c.workspaceId),[workspaceId]);
+ assert.equal(callsOf(f,'open').length,0);assert.equal(f.snapshots.get('child').cwd,cwd);
+}
+
+for(const role of ['lead','peer'])for(const mode of ['caller','omitted']){
+ test('symlink-opened caller workspace forms a '+role+' with '+mode+' placement',async t=>{
+  const f=placementFixture(t,{role});const link=openThroughSymlink(f,'caller',f.repository);
+  const out=await f.run(mode==='caller'?{...f.input,placement:{kind:'caller'}}:f.input);
+  assertFormed(f,out,'caller',link);
+ });
+}
+
+test('caller workspace below a symlinked parent directory forms in the caller workspace',async t=>{
+ const f=placementFixture(t);
+ const outside=mkdtempSync(join(tmpdir(),'slp-linked-parent-'));t.after(()=>rmSync(outside,{recursive:true,force:true}));
+ const linkParent=join(outside,'link-parent');symlinkSync(dirname(f.repository),linkParent);
+ const cwd=join(linkParent,basename(f.repository));
+ f.workspaces.get('caller').workspaceDirectory=cwd;
+ assert.equal(lstatSync(cwd).isSymbolicLink(),false);assert.notEqual(cwd,realpathSync(cwd));
+ const out=await f.run({...f.input,placement:{kind:'caller'}});
+ assertFormed(f,out,'caller',cwd);
+});
+
+for(const [role,callerRole] of [['lead','supervisor'],['peer','lead']]){
+ test('existing placement forms a '+role+' in a symlink-opened workspace',async t=>{
+  const f=placementFixture(t,{role,callerRole});const link=openThroughSymlink(f,'target',f.target);
+  const out=await f.run({...f.input,placement:{kind:'existing',workspaceId:'target',reason:'lane'}});
+  assertFormed(f,out,'target',link);
+ });
+}
+
+test('Supervisor existing placement by a symlink cwd of the caller checkout uses the caller workspace',async t=>{
+ const f=placementFixture(t,{role:'lead',callerRole:'supervisor'});const link=openThroughSymlink(f,'caller',f.repository);
+ const out=await f.run({...f.input,placement:{kind:'existing',cwd:link,reason:'same lane'}});
+ assertFormed(f,out,'caller',link);
+});
+
+for(const [kind,workspaceId] of [['caller','caller'],['existing','target']]){
+ test(kind+' placement refuses a symlinked workspace directory of another repository',async t=>{
+  const f=placementFixture(t);openThroughSymlink(f,workspaceId,f.foreign);
+  const placement=kind==='caller'?{kind}:{kind,workspaceId,reason:'lane'};
+  const out=await f.run({...f.input,placement});
+  assert.equal(out.result.code,'CAPABILITY_GAP',JSON.stringify(out));
+  assert.equal(callsOf(f,'create').length+callsOf(f,'open').length,0);
+ });
+}
+
+for(const mode of ['caller','omitted']){
+ test(mode+' placement refuses a symlink to another checkout of the caller repository',async t=>{
+  const f=placementFixture(t);openThroughSymlink(f,'caller',f.target);
+  const out=await f.run(mode==='caller'?{...f.input,placement:{kind:'caller'}}:f.input);
+  assert.equal(out.code??out.result?.code,'ROUTE_DRIFT',JSON.stringify(out));
+  assert.equal(callsOf(f,'create').length+callsOf(f,'open').length,0);
+ });
+}
+
+test('symlink retargeted between qualification and create blocks child allocation',async t=>{
+ const f=placementFixture(t);const link=openThroughSymlink(f,'caller',f.repository);let reads=0;
+ f.setProviderHook(()=>{if(++reads===3)retarget(link,f.target);});
+ const out=await f.run({...f.input,placement:{kind:'caller'},delivery:'server'});
+ assert.ok(out.phases.some(p=>p.name==='target-observed'),JSON.stringify(out));
+ assert.equal(out.result.code,'ROUTE_DRIFT',JSON.stringify(out));
+ assert.equal(callsOf(f,'create').length,0);assert.equal(callsOf(f,'send').length,0);
+});
+
+test('symlink retargeted after create retains the seat without delivery',async t=>{
+ const f=placementFixture(t);const link=openThroughSymlink(f,'caller',f.repository);
+ f.setAfterCreate(()=>retarget(link,f.target));
+ const out=await f.run({...f.input,placement:{kind:'caller'},delivery:'server'});
+ assert.equal(out.result.state,'identity-uncertain',JSON.stringify(out));
+ assert.deepEqual(out.result.verification.mismatches,['cwd:'+link]);
+ assert.equal(callsOf(f,'create').length,1);assert.equal(callsOf(f,'send').length,0);
 });

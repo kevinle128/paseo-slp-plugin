@@ -331,7 +331,11 @@ const SeatCommand = z.discriminatedUnion("kind", [
 type SeatCommandValue = z.infer<typeof SeatCommand>;
 type SeatDecideOk = { ok: true; events: { kind: string; payload: Record<string, unknown> }[]; memberships?: MembershipValue[] };
 type SeatDecideOutcome = SeatDecideOk | DeskRejectionValue;
-type DeskSeatTaskMintDecisionContext = { repoKey: string; taskCreateTicketContext: DeskSeatTaskCreateTicketContext };
+type DeskSeatTaskMintDecisionContext = {
+  repoKey: string; taskCreateTicketContext: DeskSeatTaskCreateTicketContext;
+  /** realpath of the ticket config cwd, resolved before the pure decide. */
+  configCwdReal: string;
+};
 
 function seatRejection(code: DeskRejectionValue["code"], message: string, recovery: string): DeskRejectionValue {
   return { ok: false, code, message: message.slice(0, 300), recovery: recovery.slice(0, 200) };
@@ -351,7 +355,7 @@ function validateTaskMembershipClaim(
   if (!contextParsed.success || command.taskCreateTicketSha256 !== sha256Hex(contextParsed.data.ticket)) return deny();
   const context = contextParsed.data;
   const observedConfig = context.config;
-  if (command.provider !== observedConfig.provider || command.createCwd !== observedConfig.cwd ||
+  if (command.provider !== observedConfig.provider || command.createCwd !== decisionContext.configCwdReal ||
       familyFromProviderId(observedConfig.provider) !== command.family) return deny();
   const roleSuffix = /-(supervisor|lead|peer)$/.exec(observedConfig.provider)?.[1];
   const markerRole = observedConfig.featureValues?.["slp_role"];
@@ -409,7 +413,7 @@ function validateTaskMembershipClaim(
       typeof body.hostRequestId !== "string" || body.hostRequestId.length === 0 || body.hostRequestId.length > WIRE_LIMITS.deskRequestId ||
       typeof body.idempotencyKey !== "string" || body.idempotencyKey.length === 0 || body.parent !== owner.agentId ||
       body.grantRef !== task.grants.create ||
-      observedConfig.cwd !== attempt.placement.cwd || observedConfig.provider !== attempt.seatPin.provider ||
+      decisionContext.configCwdReal !== attempt.placement.cwd || observedConfig.provider !== attempt.seatPin.provider ||
       observedConfig.model !== (attempt.seatPin.model ?? null) || observedConfig.modeId !== (attempt.seatPin.modeId ?? null) ||
       observedConfig.thinkingOptionId !== (attempt.seatPin.thinkingOptionId ?? null) ||
       canonicalSha256(observedConfig.featureValues) !== canonicalSha256(attempt.seatPin.features ?? null) ||
@@ -774,7 +778,7 @@ export function createDeskSeat(deps: DeskSeatDeps): DeskSeat {
   async function transactFor(
     gitCommonDir: string,
     command: Record<string, unknown>,
-    taskCreateTicketContext?: DeskSeatTaskCreateTicketContext,
+    taskMint?: Omit<DeskSeatTaskMintDecisionContext, "repoKey">,
   ): Promise<
     | { timedOut: true }
     | { failed: true; error: unknown }
@@ -789,9 +793,9 @@ export function createDeskSeat(deps: DeskSeatDeps): DeskSeat {
       requestId: uuid(),
       command,
     };
-    const decide = taskCreateTicketContext === undefined
+    const decide = taskMint === undefined
       ? decideSeatCommand
-      : (ledger: Readonly<LedgerValue>, raw: Record<string, unknown>) => decideSeatCommand(ledger, raw, { repoKey, taskCreateTicketContext });
+      : (ledger: Readonly<LedgerValue>, raw: Record<string, unknown>) => decideSeatCommand(ledger, raw, { repoKey, ...taskMint });
     return withBudget(store().transact(repoKey, envelope, decide));
   }
 
@@ -830,7 +834,8 @@ export function createDeskSeat(deps: DeskSeatDeps): DeskSeat {
         createCwd: resolved.repo.cwdReal,
         ...(taskCreateTicketContext === undefined ? {} : { taskCreateTicketSha256: sha256Hex(taskCreateTicketContext.ticket) }),
       };
-      const settled = await transactFor(resolved.repo.gitCommonDir, command, taskCreateTicketContext);
+      const settled = await transactFor(resolved.repo.gitCommonDir, command,
+        taskCreateTicketContext && { taskCreateTicketContext, configCwdReal: resolved.repo.cwdReal });
       if ("failed" in settled) return diagnose(op, diagnosticForError(settled.error));
       if (settled.timedOut) return diagnose(op, "store-timeout");
       const result = settled.value;

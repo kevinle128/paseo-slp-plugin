@@ -236,9 +236,10 @@ export function createFormationPlacement(deps: {
     }
     const actual = directory(snapshot.workspaceDirectory);
     if (repo !== null) await common(actual, repo);
-    // SDK create carries workspaceId; the server resolves cwd from its registry.
-    // Qualify the descriptor now, then verify the actual agent cwd after create.
-    if (snapshot.workspaceDirectory !== actual || (cwd !== null && cwd !== actual)) {
+    // SDK create carries workspaceId; the server resolves cwd from its registry,
+    // which may hold a symlink path. Qualify the directory it resolves to now,
+    // then verify the realpath of the actual agent cwd after create.
+    if (cwd !== null && cwd !== actual) {
       throw new FormationPlacementError("ROUTE_DRIFT", "workspace directory differs from its canonical declared cwd", workspaceId);
     }
     return actual;
