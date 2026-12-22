@@ -663,6 +663,8 @@ invocation shape; explicit `{kind:"caller"}` is a different immutable body.
 Use `{kind:"existing", workspaceId:"…", reason:"…"}` for an active workspace;
 or give an absolute cwd for an already-existing same-Git checkout and let SDK
 open return its workspace ID. If both are given, exact canonical cwd must match.
+A workspace opened through a symlink path is accepted when its realpath is that
+checkout; every cwd check compares the realpath resolved when the check runs.
 A second workspace on the same checkout does not provide filesystem isolation.
 
 The server normally checks Git-common-dir equality, rejecting foreign/nested

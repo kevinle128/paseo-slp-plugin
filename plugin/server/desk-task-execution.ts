@@ -8,6 +8,7 @@
 
 import { deliveryMessageIds, matchesDelivery, type DeliveryTimelineItem } from "./delivered-input.ts";
 import { randomBytes } from "node:crypto";
+import { realpathSync } from "node:fs";
 import type {
   DeskRejectionValue, DeskTaskActionEntryValue,
   DeskTaskAttemptEntryValue, DeskTaskDispatchInputValue,
@@ -700,17 +701,20 @@ async function dispatchReuse(
   if (agent.activeTurn === undefined) return ineligible("active-turn-unreported");
   if (agent.activeTurn !== null) return ineligible("active turn");
   if (agent.cwd === undefined || agent.cwd === null) return ineligible("cwd-unreported");
-  // Placement: an asserted cwd compares exact-realpath; an absent pin
-  // still requires the seat to sit inside this desk's repository.
-  let cwd = agent.cwd;
+  // The seat cwd is host evidence, not a path the task operates through, so
+  // it resolves without the allowed-roots guard; only the realpath flows on.
+  // Placement: an asserted cwd must equal it; an absent pin still requires the
+  // seat to sit inside this desk's repository.
+  let cwd: string;
+  try { cwd = realpathSync(agent.cwd); }
+  catch { return ineligible("cwd-unresolvable"); }
   if (typeof input.placement?.cwd === "string" && input.placement.cwd !== "") {
     let want: string;
     try { want = deps.fs.realpath(input.placement.cwd); }
     catch { return ineligible("cwd-unresolvable"); }
-    if (agent.cwd !== want) return ineligible("cwd");
-    cwd = want;
+    if (cwd !== want) return ineligible("cwd");
   } else {
-    const common = await deps.git.commonDir(agent.cwd).catch(() => null);
+    const common = await deps.git.commonDir(cwd).catch(() => null);
     if (common === null || common !== ledger.repo.gitCommonDir) return ineligible("cwd-desk");
   }
   if (agent.provider === undefined || agent.provider === null) return ineligible("provider-unreported");

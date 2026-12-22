@@ -33,6 +33,7 @@ import {
 import { createDeskStore, repoKeyFor } from '../plugin/server/desk-store.ts';
 import { createDeskSeat, DESK_TASK_CREATE_TICKET_KEY } from '../plugin/server/desk-seat.ts';
 import { createRoleInjection } from '../plugin/server/role-injection.ts';
+import { canonicalSha256 } from '../plugin/server/config-view.ts';
 import { fileURLToPath } from 'node:url';
 import { runAssignmentRegister, runHandbackSubmit } from '../plugin/server/desk-handback.ts';
 import { runScopeDeclare, runScopeTransition } from '../plugin/server/desk-scope.ts';
@@ -987,6 +988,122 @@ test('reuse: asserted placement cwd compares exact realpath', async t => {
   }), deps);
   assert.equal(bad.ok, false);
   assert.equal(bad.code, 'SEAT_INELIGIBLE');
+});
+
+
+// Production roots are the Lead checkout and the task's private directory, so a
+// symlink beside the checkout sits outside them.
+async function reuseSeatAt(t, seatCwd, { pinned, dir } = {}) {
+  const w = world(t, dir);
+  const cwd = seatCwd(w);
+  const ledger = fixtureLedger(w, { memberships: [realMember('agent-new', realpathSync(cwd), 'peer')] });
+  const core = coreDouble(ledger);
+  const deps = { ...fixtureDeps(w, ledger, reuseFixture(w, { cwd }).api, core.task), fs: createTaskFsIo([w.repo, w.scratch]) };
+  const placement = { kind: 'shared-checkout', ...(pinned ? { cwd: pinned(w, cwd) } : {}) };
+  const out = await mechanicalDispatch(fixtureCtx(), reuseInput({ placement }), deps);
+  return { w, out, reserved: core.calls.find(c => c.operation === 'reserve')?.placement.cwd };
+}
+const finalLinkTo = target => w => {
+  const link = join(w.dir, 'seat-link');
+  symlinkSync(target(w), link);
+  return link;
+};
+const otherWorktree = w => {
+  const other = join(w.dir, 'other-checkout');
+  git(w.repo, ['worktree', 'add', '--detach', other, 'HEAD']);
+  return other;
+};
+const otherRepository = w => {
+  const other = join(w.dir, 'other-repository');
+  git(w.dir, ['init', '-q', other]);
+  return other;
+};
+// The checkout sits below a symlinked parent directory; the cwd itself is not a link.
+function belowLinkedParent(t) {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'slp-linked-parent-')));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const dir = join(base, 'real-parent'), link = join(base, 'link-parent');
+  mkdirSync(dir);
+  symlinkSync(dir, link);
+  return { dir, seatCwd: () => join(link, 'repo') };
+}
+
+for (const [label, pinned] of [['without placement.cwd', undefined], ['with placement.cwd', w => w.repo]]) {
+  test(`reuse ${label}: a symlinked seat cwd outside the roots binds on the realpath`, async t => {
+    const { w, out, reserved } = await reuseSeatAt(t, finalLinkTo(w => w.repo), { pinned });
+    assert.equal(out.state, 'bound', JSON.stringify(out));
+    assert.equal(reserved, realpathSync(w.repo));
+  });
+
+  test(`reuse ${label}: a seat below a symlinked parent directory binds on the realpath`, async t => {
+    const { dir, seatCwd } = belowLinkedParent(t);
+    // A pinned cwd arrives in the same symlink form the seat reports.
+    const { w, out, reserved } = await reuseSeatAt(t, seatCwd, { dir, pinned: pinned && ((_w, cwd) => cwd) });
+    assert.equal(lstatSync(seatCwd()).isSymbolicLink(), false);
+    assert.equal(out.state, 'bound', JSON.stringify(out));
+    assert.equal(reserved, realpathSync(w.repo));
+  });
+
+  test(`reuse ${label}: a seat cwd symlinked to another repository is ineligible`, async t => {
+    const { out, reserved } = await reuseSeatAt(t, finalLinkTo(otherRepository), { pinned });
+    assert.equal(out.code, 'SEAT_INELIGIBLE', JSON.stringify(out));
+    assert.match(out.message, pinned ? /: cwd$/ : /: cwd-desk$/);
+    assert.equal(reserved, undefined);
+  });
+}
+
+test('reuse with placement.cwd: a seat cwd symlinked to another checkout is ineligible', async t => {
+  const { out, reserved } = await reuseSeatAt(t, finalLinkTo(otherWorktree), { pinned: w => w.repo });
+  assert.equal(out.code, 'SEAT_INELIGIBLE', JSON.stringify(out));
+  assert.match(out.message, /: cwd$/);
+  assert.equal(reserved, undefined);
+});
+
+test('reuse without placement.cwd: a seat in another worktree of the repository binds', async t => {
+  const { w, out, reserved } = await reuseSeatAt(t, otherWorktree);
+  assert.equal(out.state, 'bound', JSON.stringify(out));
+  assert.equal(reserved, realpathSync(join(w.dir, 'other-checkout')));
+});
+
+
+function linkedWorkspaceDesk(t, target, options = {}) {
+  let link;
+  return realDesk(t, { workspaceId: 'linked-workspace', ...options, workspaceCwd: w => {
+    link = join(w.dir, 'workspace-link');
+    symlinkSync(target(w), link);
+    return link;
+  } }).then(d => Object.assign(d, { link }));
+}
+const linkedBoot = d => d.bootInput('task-1', {
+  placement: { kind: 'shared-checkout', cwd: d.w.repo, baseRef: d.w.head, workspaceId: 'linked-workspace' },
+});
+
+test('real Core: managed create in a symlink-opened workspace claims its ticket, binds and sends', async t => {
+  let claim;
+  const d = await linkedWorkspaceDesk(t, w => w.repo, { afterMint: minted => { claim = minted.claim; } });
+  await d.define();
+  const out = await runTaskDispatch(d.ctx, linkedBoot(d), d.deps);
+  assert.equal(out.state, 'bound', JSON.stringify(out));
+  assert.equal(claim.observedConfigSha256, canonicalSha256({ provider: 'slp-codex-peer', model: 'm1', cwd: d.link,
+    modeId: null, thinkingOptionId: null, featureValues: null }), 'the claim pins the raw host config');
+  assert.equal(d.seat.createCwd, realpathSync(d.w.repo));
+  const sent = await runTaskDispatch(d.ctx, d.sendInput(out.attemptId), d.deps);
+  assert.equal(sent.ok, true, JSON.stringify(sent));
+  assert.equal(d.host.calls.send.length, 1);
+});
+
+test('real Core: managed create refuses a workspace symlinked to another checkout', async t => {
+  const d = await linkedWorkspaceDesk(t, w => {
+    const other = join(w.dir, 'other-checkout');
+    git(w.repo, ['worktree', 'add', '--detach', other, 'HEAD']);
+    return other;
+  });
+  await d.define();
+  const out = await runTaskDispatch(d.ctx, linkedBoot(d), d.deps);
+  assert.equal(out.state, 'uncertain', JSON.stringify(out));
+  assert.match(out.error, /task create ticket claim/);
+  assert.equal(d.hookTrace.nativeEffects, 0);
+  assert.equal(d.ledger().memberships.some(row => row.capacityClaim), false);
 });
 
 

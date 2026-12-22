@@ -44,7 +44,7 @@ export function placementFixture(t,{mode='off',count=1,registration='ready',budg
   snapshots.set(childId,snapshot);
   const ledger=gitCommonDirOf(snapshot.cwd)===foreignCommonDir?foreignMembers:members;
   if(registrationState!=='missing')ledger.push(memberRow(childId,{provider,at},{agentId:childId,role:currentRole,
-   createCwd:snapshot.cwd,workspaceId:id,...(registrationState==='unregistered'?{registeredAt:null}:{}),
+   createCwd:realpathSync(snapshot.cwd),workspaceId:id,...(registrationState==='unregistered'?{registeredAt:null}:{}),
    ...(registrationState==='revoked'?{revokedAt:at,revokeReason:'fixture'}:{})}));
   await afterCreate?.();return {id:childId};
  };

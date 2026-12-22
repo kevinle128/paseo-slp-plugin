@@ -535,6 +535,8 @@ export async function realDesk(t, options = {}) {
   assert.equal(registered.ok,true,JSON.stringify(registered));
   const assignmentId = registered.assignmentId;
   const workspaceId = options.workspaceId ?? null;
+  // The host passes the workspace directory in the form the workspace was opened with.
+  const workspaceCwd = options.workspaceCwd?.(w) ?? w.repo;
   const host = fixtureHost({multi:true,drift:{workspaceId}});
   const deps = fixtureDeps(w,null,host.api,{runTaskCommand,runTaskEffect});
   deps.store = store;
@@ -598,7 +600,7 @@ export async function realDesk(t, options = {}) {
   // registration path as a direct create; metadata stays outside the hook.
   host.api.workspaces.ref = id => ({agents:{create:opts=>{
     assert.equal(id,workspaceId);
-    return host.api.agents.create({...opts,cwd:w.repo});
+    return host.api.agents.create({...opts,cwd:workspaceCwd});
   }}});
   const ref = host.api.agents.ref;
   host.api.agents.ref = id => {

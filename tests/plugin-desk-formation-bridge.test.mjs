@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,10 +19,10 @@ const bridgeSha256 = createHash('sha256').update(readFileSync(join(root, 'bin/sl
 const at = '2026-01-01T00:00:00.000Z';
 const codexProfile = { id: 'slp-lead', provider: 'slp-codex-lead', model: 'gpt-6-luna', modeId: 'full-access', thinkingOptionId: 'high', featureValues: { fast_mode: true } };
 
-// Activation stores runtimePath under the realpath of the daemon home.
-// Placement then requires workspaceDirectory to equal its own realpath.
-// os.tmpdir() on macOS is often the /tmp symlink, so this fixture records
-// those canonical strings instead of the symlink path.
+// Activation stores runtimePath under the realpath of the daemon home, and desk
+// memberships record canonical paths. os.tmpdir() on macOS is often the /tmp
+// symlink, so this fixture records canonical strings; a test that opens a
+// workspace through a symlink sets that path itself.
 function canonicalRepo(t, prefix) {
   const repo = gitRepo(t, prefix);
   repo.dir = realpathSync(repo.dir);
@@ -111,11 +111,12 @@ function managedBridge(t, options = {}) {
     agentSnapshots.set(childSnapshot.id, childSnapshot);
     if (registration !== 'missing') {
       // A seat registers in the desk of the Git repository that holds its cwd.
-      const owner=registerIn==='caller'?repo:repos.get(childSnapshot.cwd)??repo;
+      const childCwd=realpathSync(childSnapshot.cwd);
+      const owner=registerIn==='caller'?repo:repos.get(childCwd)??repo;
       const store=createDeskStore({stableRoot}),repoValue=repoOf(owner),read=store.read(repoKeyFor(repoValue));
       assert.ok(read.state==='ok'||owner!==repo&&read.state==='absent',read.state);
       const child=memberRow(`registered-${childSnapshot.id}`,{provider:childSnapshot.provider,at},{agentId:childSnapshot.id,
-        role:childSnapshot.provider.endsWith('-peer')?'peer':'lead',createCwd:childSnapshot.cwd,workspaceId,
+        role:childSnapshot.provider.endsWith('-peer')?'peer':'lead',createCwd:childCwd,workspaceId,
         ...(registration==='revoked'?{state:'revoked',revokedAt:at,revokeReason:'registration-mismatch'}:{}),
         ...(registration==='wrong-role'?{role:'supervisor'}:{})});
       await seedMemberships(store,repoValue,[...(read.ledger?.memberships??[]),child]);
@@ -480,3 +481,22 @@ for(const role of ['lead','peer'])test('wire Lead caller forming a '+role+' in a
  assert.equal(result.code,'CAPABILITY_GAP',JSON.stringify(out));assert.match(result.message,/different Git repository/);
  assert.equal(f.effects.creates.length,0);
 });
+
+for (const placement of [{ kind: 'caller' }, undefined]) {
+  test(`wire formation from a symlink-opened caller workspace delivers with ${placement?.kind ?? 'omitted'} placement`, async t => {
+    const f = await boundFormationSeat(t);
+    // Explicit placement pins the checkout HEAD.
+    execFileSync('git', ['-C', f.repo.dir, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+      'commit', '--allow-empty', '-qm', 'fixture base']);
+    const link = join(f.home, '..', 'workspace-link');
+    symlinkSync(f.repo.dir, link);
+    f.workspaceSnapshots.get('workspace').workspaceDirectory = link;
+    const out = await callTool(f, 1, 'slp_seat_create',
+      { ...seatCreate('linked-workspace'), delivery: 'server', ...(placement ? { placement } : {}) });
+    assert.equal(out.result?.state, 'host-accepted', JSON.stringify(out));
+    assert.equal(f.effects.creates.length, 1);
+    assert.equal(f.effects.creates[0].workspaceId, 'workspace');
+    assert.equal(f.effects.sends.length, 1);
+    assert.equal(f.agentSnapshots.get('child').cwd, link);
+  });
+}
