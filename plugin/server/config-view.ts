@@ -332,7 +332,8 @@ export function allProfilesHash(rawJson: unknown): string {
 export interface EffectiveView {
   /** resolved daemon.mcp.enabled (pinned host default: true). */
   enabled: boolean;
-  /** resolved daemon.mcp.injectIntoAgents (pinned host default: false). */
+  /** resolved daemon.mcp.injectIntoAgents. The default for an absent entry is the host's:
+   *  false on older hosts, true since Paseo 0.18.2. */
   injectIntoAgents: boolean;
   providers: Record<string, unknown>;
   agentProfiles: { present: boolean; value: unknown[] };
@@ -385,8 +386,8 @@ export function assertRawLiveAgreement(
   const expectedEnabled = rawEnabled.present ? rawEnabled.value === true : true;
   if (effective.enabled !== expectedEnabled) divergent.push("daemon.mcp.enabled");
   const rawInject = mcpFlagPresence(rawJson, "injectIntoAgents");
-  const expectedInject = rawInject.present ? rawInject.value === true : false;
-  if (effective.injectIntoAgents !== expectedInject) {
+  // An absent entry disagrees with nothing: the host then applies its own default.
+  if (rawInject.present && effective.injectIntoAgents !== (rawInject.value === true)) {
     divergent.push("daemon.mcp.injectIntoAgents");
   }
   const rawProviders = providersRecord(rawJson);
