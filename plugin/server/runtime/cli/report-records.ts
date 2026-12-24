@@ -15,7 +15,8 @@ interface ExtractionIssue extends RecordIssue {
 import type { RuntimeError } from './types.ts';
 // CLI record extraction and real-filesystem evidence adapter. The validator
 // and vocabulary are shared with the plugin; desk callers omit the IO seams.
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { realpathSync } from '../filesystem.ts';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import {
   RECORD_KINDS, SHA256_PATTERN, HANDBACK_VERDICTS, SETTLEMENT_VIA,

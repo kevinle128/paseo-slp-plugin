@@ -3,8 +3,9 @@
 // One desk = one Git repository: placement stays in the caller's repository,
 // except that a Supervisor may place a Lead in another repository's existing
 // workspace; that Lead registers in, and is pinned to, the target repository.
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { closeSync, constants, fstatSync, lstatSync, readFileSync, statSync } from "node:fs";
+import { openNoFollow, realpathSync } from "./runtime/filesystem.ts";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { DeskSeatCreateInputValue } from "../shared/delegation.ts";
 import type { DeskRejectionValue } from "../shared/enforcement.ts";
@@ -63,7 +64,7 @@ function configuration(repository: string): Record<string, string | null> {
   const pins: Record<string, string | null> = {};
   for (const name of CONFIG_FILES) {
     let fd: number;
-    try { fd = openSync(join(repository, ".paseo-slp", name), constants.O_RDONLY | constants.O_NOFOLLOW); }
+    try { fd = openNoFollow(join(repository, ".paseo-slp", name), constants.O_RDONLY); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") { pins[name] = null; continue; }
       throw new FormationPlacementError("CAPABILITY_GAP", "placement configuration is not readable as a regular file");
@@ -101,11 +102,11 @@ function realDirectoryPath(root: string, parts: string[]): string | null {
     if (stat.isSymbolicLink() || !stat.isDirectory()) return null;
   }
   const canonical = realpathSync(cur);
-  return canonical.startsWith(`${root}/`) ? canonical : null;
+  return canonical.startsWith(root + sep) ? canonical : null;
 }
 function regularFileWithinCap(path: string, cap: number): boolean {
   let fd: number;
-  try { fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW); } catch { return false; }
+  try { fd = openNoFollow(path, constants.O_RDONLY); } catch { return false; }
   try {
     const stat = fstatSync(fd);
     return stat.isFile() && stat.size <= cap;
@@ -256,7 +257,7 @@ export function createFormationPlacement(deps: {
       throw new FormationPlacementError("ROUTE_DRIFT", "target routing/protocol configuration conflicts with the pinned source");
     }
   };
-  const overlaps = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+  const overlaps = (a: string, b: string) => a === b || a.startsWith(b + sep) || b.startsWith(a + sep);
   // Every registered checkout (main, bare or linked) of the repository at cwd.
   const checkouts = async (cwd: string) => {
     try {
@@ -273,8 +274,8 @@ export function createFormationPlacement(deps: {
   // parentRoot whose common-dir matches targetCommonDir under parentGitDir/modules/<name>.
   const verifySubmoduleCheckout = async (parentRoot: string, childRoot: string, targetCommonDir: string): Promise<boolean> => {
     if (!git.absoluteGitDir || !git.lsTree || !git.lsFilesStage || !git.submodulePaths) return false;
-    if (!childRoot.startsWith(`${parentRoot}/`)) return false;
-    const relPath = childRoot.slice(parentRoot.length + 1);
+    if (!childRoot.startsWith(parentRoot + sep)) return false;
+    const relPath = childRoot.slice(parentRoot.length + 1).replaceAll(sep, "/"); // Git spelling
     const relParts = safeRelativeSegments(relPath, true);
     if (!relParts) return false;
     try {
@@ -311,8 +312,8 @@ export function createFormationPlacement(deps: {
     try {
       const parentGitDir = await git.absoluteGitDir(parentRoot);
       const modulesRoot = realpathSync(join(parentGitDir, "modules"));
-      if (!targetPath.startsWith(`${modulesRoot}/`)) return false;
-      const name = targetPath.slice(modulesRoot.length + 1);
+      if (!targetPath.startsWith(modulesRoot + sep)) return false;
+      const name = targetPath.slice(modulesRoot.length + 1).replaceAll(sep, "/");
       const nameParts = safeRelativeSegments(name, false);
       if (!nameParts || realDirectoryPath(modulesRoot, nameParts) !== targetPath) return false;
       if (!regularFileWithinCap(join(parentRoot, ".gitmodules"), SUBMODULE_CONFIG_CAP)) return false;

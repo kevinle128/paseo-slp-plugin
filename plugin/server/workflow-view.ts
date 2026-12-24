@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync } from "node:fs";
+import { realpathSync } from "./runtime/filesystem.ts";
 import { z } from "zod";
 import { detectDaemonHome, resolveDaemonHome } from "./daemon-home.ts";
 import type { HomeContext } from "./daemon-home.ts";
@@ -9,7 +10,7 @@ import { projectDeskWorkflow } from "./desk-assignment.ts";
 import { taskQueueCounts } from "./desk-task.ts";
 import { GetWorkspaceWorkflowInput, GetWorkspaceWorkflowOutput } from "../shared/workflow-view.ts";
 import type { WorkspaceWorkflowResult } from "../shared/workflow-view.ts";
-import { MAX_RPC_BYTES, OperationConflict } from "../shared/contracts.ts";
+import { MAX_RPC_BYTES, OperationConflict, isAbsolutePath } from "../shared/contracts.ts";
 
 /** Human reads use the selected workspace on the connected daemon. A client
  * cannot supply a repository or daemon-home path. Older hosts lacking a
@@ -55,7 +56,7 @@ export async function bindWorkspaceDesk(workspaceId: string, paseo: WorkflowHost
       return { state: "unavailable", reason: "workspace-capability-gap", detail: "This host does not supply a fresh workspace read." };
     }
     const parsed = WorkspaceLocation.safeParse(await ref.refresh());
-    if (!parsed.success || parsed.data.id !== workspaceId || parsed.data.archivingAt != null || !parsed.data.workspaceDirectory.startsWith("/")) {
+    if (!parsed.success || parsed.data.id !== workspaceId || parsed.data.archivingAt != null || !isAbsolutePath(parsed.data.workspaceDirectory)) {
       throw new Error("workspace location is unavailable");
     }
     directory = realpathSync(parsed.data.workspaceDirectory);
@@ -70,7 +71,7 @@ export async function bindWorkspaceDesk(workspaceId: string, paseo: WorkflowHost
       { env: gitEnv, encoding: "utf8", timeout: 2_000, maxBuffer: 16 * 1024 });
     if (probe.error || probe.signal || probe.status !== 0) throw new Error("git common dir unavailable");
     const raw = probe.stdout.trim();
-    if (!raw.startsWith("/") || raw.length > 4096 || raw.includes("\0")) throw new Error("invalid git common dir");
+    if (!isAbsolutePath(raw) || raw.length > 4096 || raw.includes("\0")) throw new Error("invalid git common dir");
     const gitCommonDir = realpathSync(raw);
     if (!lstatSync(gitCommonDir).isDirectory()) throw new Error("git common dir is not a directory");
     const repo = { hostId: "local" as const, gitCommonDir };

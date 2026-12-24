@@ -28,7 +28,7 @@ function fixture(t) {
   const repository = join(root, 'repo'), stableRoot = join(root, 'state');
   mkdirSync(repository); mkdirSync(stableRoot);
   const git = (...args) => execFileSync('git', ['-C', repository, ...args], { stdio: 'pipe' });
-  git('init', '-q'); git('config', 'user.name', 'Fixture'); git('config', 'user.email', 'fixture@example.invalid');
+  git('init', '-q'); git('config', 'core.autocrlf', 'false'); git('config', 'user.name', 'Fixture'); git('config', 'user.email', 'fixture@example.invalid');
   writeFileSync(join(repository, 'owned'), 'base\n'); git('add', '.'); git('commit', '-qm', 'fixture');
   const repo = { hostId: 'local', gitCommonDir: realpathSync(join(repository, '.git')) };
   return { root, repository, stableRoot, git, input: { repo, repoKey: repoKeyFor(repo), createCwd: repository, stableRoot } };
@@ -40,7 +40,7 @@ test('qualified worktrees share repository access while scratch stays confined t
   const access = await createTaskRepositoryAccess({ ...f.input, checkoutRoots: [worktree] });
   assert.equal(access.fs.readFile(join(worktree, 'owned')).toString(), 'base\n');
   access.fs.writeFile(join(access.privateRoot, 'proof'), Buffer.from('proof'), 0o600);
-  assert.equal(statSync(access.privateRoot).mode & 0o777, 0o700);
+  if (process.platform !== 'win32') assert.equal(statSync(access.privateRoot).mode & 0o777, 0o700);
   assert.throws(() => access.fs.writeFile(join(f.stableRoot, 'receipt.json'), Buffer.from('overwrite'), 0o600), /ESCAPED_ROOT/);
   assert.throws(() => access.fs.writeFile(join(f.stableRoot, 'task-exec', 'other-repo', 'proof'), Buffer.from('overwrite'), 0o600), /ESCAPED_ROOT/);
 });
@@ -115,7 +115,7 @@ test('repository labels redact credentials before truncation and strip controls 
   }
 });
 
-test('escaped and astral labels keep both identities inside the bridge message bound', () => {
+test('escaped and astral labels keep both identities inside the bridge message bound', { skip: process.platform === 'win32' && 'the names hold characters that a Windows path cannot' }, () => {
   for (const name of ['"\\'.repeat(1000), '😀'.repeat(1000)]) {
     const expected = `/first/${name}/.git`, actual = `/second/${name}/.git`;
     const label = Array.from(name).slice(0, 24).join('');

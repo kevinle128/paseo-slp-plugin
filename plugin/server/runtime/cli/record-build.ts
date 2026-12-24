@@ -1,4 +1,5 @@
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
+import { realpathSync } from '../filesystem.ts';
 import { isAbsolute, relative, sep } from 'node:path';
 import { HANDBACK_VERDICTS, recomputeSha, validateRecord } from './report-records.ts';
 import { snapshot } from './package.ts';

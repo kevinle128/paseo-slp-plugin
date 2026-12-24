@@ -9,7 +9,7 @@ The [README](../README.md) is the short tour; command details live in
 
 - Paseo daemon and app `>=0.11.0` (minimum supported host, not the pinned SDK version in `package.json`) for native screen/sidebar UI, with `pluginsEnabled: true` in the daemon's
   `config.json`.
-- A POSIX daemon host (Linux/macOS) with Node 22.x from 22.18, or Node 23.6+
+- A Linux, macOS or Windows daemon host (see [Windows hosts](#windows-hosts)) with Node 22.x from 22.18, or Node 23.6+
   (the plugin resolves a stable ordinary Node —
   not the Electron binary — at activation).
 - The Codex/Pi/Devin/Claude/OpenCode/Antigravity CLIs matching the provider families you want to
@@ -889,8 +889,26 @@ The `slp_desk` stdio MCP stays alive across plugin reloads and socket outages
 while its stdin remains open. It reconnects over the Unix socket with backoff
 capped at 1600 ms and repeats its pinned hello on every connection. A valid
 persisted membership handle can reconnect after plugin restart; all five
-dispatch guards still run. Windows remains a `CAPABILITY_GAP`; there is no TCP
-fallback.
+dispatch guards still run. On Windows the endpoint is a named pipe instead of a
+socket file; there is no TCP fallback.
+
+### Windows hosts
+
+- Only `slp-claude-*` and `slp-codex-*` providers are created. A launcher is a
+  `.mjs` file, and the provider command is `[node, launcher]`.
+- Windows has no POSIX permission bits, so mode checks do not run there. SHA-256
+  checks still do. Files are as private as the folder of the daemon home; keep
+  it inside the user profile.
+- The desk pipe name comes from the stable root. Only the owner, administrators
+  and SYSTEM can write to it. While the plugin is stopped, another local account
+  could take the name; the desk then reports `EADDRINUSE` and stays unavailable.
+  A seat that dials such a pipe can receive false answers, but its handle gives
+  no access to the real desk.
+- Role text gives commands for PowerShell, the default shell of both CLIs.
+- Git for Windows writes CRLF on checkout by default (`core.autocrlf=true`). A
+  file that an agent saved with LF then differs from the same file in an isolated
+  worktree, and integration reports `target-modified` instead of applying it. Set
+  `* text=auto eol=lf` in `.gitattributes`, or `core.autocrlf=false`.
 
 At startup stdin stays paused until the first positive hello ACK, so an
 immediate MCP `initialize` waits in the pipe and receives the real reply.

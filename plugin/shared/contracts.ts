@@ -632,7 +632,8 @@ export const PEER_PASEO_TOOLS_POLICY = {
 export const OwnedProvider = z.object({
   extends: z.enum(PROVIDER_EXTENDS_IDS).optional(),
   label: z.string(),
-  // argv of one or two absolute elements. Every generated entry is
+  // argv of one or two absolute elements. A Windows entry is [node, launcher].
+  // Every other generated entry is
   // single-element — the launch-set launcher argv[0] (the host's argv0
   // --version probe drops the tail); two-element commands were emitted only
   // by the transitional [node, gate] thin-alias shape, and max(2) keeps
@@ -718,7 +719,7 @@ export const Binding = z.object({
   if (ids !== null && Object.keys(binding.beforeActivation.owned.providers).length > ids.length) {
     ctx.addIssue({ code: "custom", path: ["beforeActivation"], message: "a historical binding cannot have a newer baseline vocabulary" });
   }
-  const names = binding.launcherFiles.map(file => file.path.split(/[\\/]/).at(-1)!);
+  const names = binding.launcherFiles.map(file => file.path.split(/[\\/]/).at(-1)!.replace(/\.mjs$/, "")); // Windows modules
   if (new Set(names).size !== names.length || names.some(name => {
     const match = OWNED_PROVIDER_ID_RE.exec(name);
     return match === null || !families?.includes(match[1] as FamilyName);

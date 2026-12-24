@@ -43,6 +43,8 @@ import { runScopeDeclare, runScopeTransition } from '../../plugin/server/desk-sc
 import { snapshot } from '../../plugin/server/runtime/cli/package.ts';
 
 
+/** Windows keeps no permission bits, so a fault that only changes them does not exist there. */
+export const WINDOWS = process.platform === 'win32';
 export const GIT_ENV = {
   ...process.env,
   GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z',
@@ -59,6 +61,9 @@ export function world(t, dir = mkdtempSync(join(tmpdir(), 'slp-taskexec-'))) {
   const scratch = join(dir, 'scratch');
   mkdirSync(repo); mkdirSync(scratch);
   git(dir, ['init', '-b', 'main', 'repo']);
+  // Git for Windows would rewrite the fixture bytes and check links out as files.
+  git(repo, ['config', 'core.autocrlf', 'false']);
+  git(repo, ['config', 'core.symlinks', 'true']);
   writeFileSync(join(repo, 'kept.txt'), 'kept\n');
   writeFileSync(join(repo, 'changed.txt'), 'before\n');
   writeFileSync(join(repo, 'deleted.txt'), 'gone\n');
@@ -1096,7 +1101,7 @@ export async function pointerCleanupCut(t,{relativePointer=false}={}) {
     const gitDir=await d.deps.git.absoluteGitDir(plan.stageDir);
     const {relative}=await import('node:path');writeFileSync(pointer,`gitdir: ${relative(plan.stageDir,gitDir)}\n`);
   }
-  const original=readFileSync(pointer),mode=lstatSync(pointer).mode&0o777;
+  const original=readFileSync(pointer),mode=WINDOWS?0o644:lstatSync(pointer).mode&0o777;
   assert.equal((await runTaskIntegration(d.ctx,integrationRequest(d,result,'discharge','pointer-account',actionId),d.deps)).discharged,false);
   const fs=d.deps.fs,gitIo=d.deps.git;
   d.deps.git={...gitIo,worktreeRemove:async()=>{fs.rmrf(pointer);throw new Error('fixture issued pointer loss');}};

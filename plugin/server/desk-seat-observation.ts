@@ -1,6 +1,6 @@
 // Native seat observation shared by ordinary formation and managed tasks.
 // This module reads one fresh SDK snapshot; it owns no task state or effects.
-import { realpathSync } from "node:fs";
+import { realpathSync } from "./runtime/filesystem.ts";
 import type { TaskAgentHandle } from "./desk-task-execution-host.ts";
 import { retrospectiveLabel } from "../shared/runtime/episode-labels.ts";
 

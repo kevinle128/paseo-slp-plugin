@@ -361,7 +361,7 @@ function hostRecords(now: string, observed: CapabilityHostObservation): Capabili
       evidenceRef: "desk-bridge adapter state observed by this view's caller",
       observedAt: observed.deskBridge === "listening" ? now : null,
       limitations: [
-        "unix-domain socket only — Windows is a typed CAPABILITY_GAP with no named-pipe fallback",
+        "local IPC only: a unix-domain socket, or a named pipe on Windows; no TCP",
         "a listening socket is not seat delivery — MCP stdio env arrival stays probe (b), unproven until a live seat",
         "desk-busy and lifecycle-lock gaps are process-wide, not per-seat",
       ],

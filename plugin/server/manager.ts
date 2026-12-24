@@ -813,13 +813,6 @@ export function createManager(deps: ManagerDeps): Manager {
         ]),
       };
     }
-    if (platform === "win32") {
-      return {
-        reply: startReject("INACTIVE", [
-          conflictOf("UNSUPPORTED_PLATFORM", "SLP plugin transport is POSIX-only in v1"),
-        ]),
-      };
-    }
     const release = tryAcquire();
     if (!release) {
       return {

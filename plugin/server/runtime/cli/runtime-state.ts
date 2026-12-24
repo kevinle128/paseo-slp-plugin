@@ -65,7 +65,8 @@ interface RuntimeChecks {
   };
 }
 import type { RuntimeError } from './types.ts';
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { realpathSync } from '../filesystem.ts';
 import { join, resolve, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import { hash, readJson, verifyInstall } from './package.ts';

@@ -47,6 +47,8 @@ export interface FamilySpec {
   /** A managed session needs a live session-open hook grant before the
    *  wrapper/native child starts; capability/catalog probes stay available. */
   sessionGrant?: boolean;
+  /** Runs on a Windows host. The others are unavailable there. */
+  windows?: boolean;
   /** Position in pickers that offer a family choice — lower sorts first.
    *  Canonical order (FAMILY_IDS) stays the declaration order; the UI's
    *  PROFILE_FAMILY_ORDER derives from this rank. */
@@ -54,10 +56,10 @@ export interface FamilySpec {
 }
 
 export const FAMILIES = [
-  { id: "codex", label: "Codex", transport: "hook", binEnv: "SLP_CODEX_BIN", extends: "codex", pickerRank: 1 },
+  { id: "codex", label: "Codex", transport: "hook", binEnv: "SLP_CODEX_BIN", extends: "codex", windows: true, pickerRank: 1 },
   { id: "pi", label: "Pi", transport: "hook", binEnv: "SLP_PI_BIN", extends: "pi", pickerRank: 2 },
   { id: "devin", label: "Devin", transport: "wrapper", binEnv: "SLP_DEVIN_BIN", extends: "acp", pickerRank: 3 },
-  { id: "claude", label: "Claude Code", transport: "hook", binEnv: "SLP_CLAUDE_BIN", extends: "claude", pickerRank: 0 },
+  { id: "claude", label: "Claude Code", transport: "hook", binEnv: "SLP_CLAUDE_BIN", extends: "claude", windows: true, pickerRank: 0 },
   { id: "opencode", label: "OpenCode", transport: "wrapper", binEnv: "SLP_OPENCODE_BIN", extends: "acp", explicitExtends: true, sessionGrant: true, pickerRank: 4 },
   { id: "antigravity", label: "Antigravity", transport: "hook", binEnv: "SLP_ANTIGRAVITY_BIN", binary: "agy", extends: "antigravity", registered: true, pickerRank: 5 },
   // `extends: "cursor"` selects the host's Cursor ACP client (model catalog,
@@ -84,6 +86,9 @@ export type RoleName = (typeof ROLES)[number];
 // ---------------------------------------------------------------------------
 
 export const FAMILY_IDS: readonly FamilyId[] = FAMILIES.map(f => f.id);
+/** The families a host platform can run. */
+export const platformFamilyIds = (platform: string): readonly FamilyId[] =>
+  platform === "win32" ? FAMILIES.filter(f => "windows" in f && f.windows).map(f => f.id) : FAMILY_IDS;
 /** `transport === "hook"` — gate launcher + agent.create injection. */
 export const HOOK_FAMILY_IDS: readonly FamilyId[] =
   FAMILIES.filter(f => f.transport === "hook").map(f => f.id);

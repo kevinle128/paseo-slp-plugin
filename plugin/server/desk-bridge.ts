@@ -4,7 +4,8 @@
 // under the verified stable root, one lifecycle lock in the reserved repo
 // namespace, and the agent.create graft that hands managed seats their
 // stdio MCP server (bin/slp-desk-mcp.mjs). UDS only — no TCP path exists;
-// Windows is a typed CAPABILITY_GAP, not a fake adapter.
+// Windows uses a named pipe: its default ACL gives write access to the owner,
+// administrators and SYSTEM only, and a taken name fails the listen.
 //
 // Trust model (contract §4): the ONLY caller-supplied identity is the
 // minted desk handle in the connection hello. The adapter resolves the
@@ -39,11 +40,11 @@ import {
   openSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   renameSync,
   unlinkSync,
   writeSync,
 } from "node:fs";
+import { realpathSync } from "./runtime/filesystem.ts";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { PluginBeforeRequests, PluginHookContext } from "@getpaseo/plugin/server";
@@ -174,7 +175,8 @@ const HANDSHAKE_BUDGET_MS = 10000;
 const IDENTITY_BUDGET_MS = 8000;
 const REPO_SCAN_LIMIT = 64;
 const LOCK_POLL_MS = 50;
-const BRIDGE_FILE = join("bin", "slp-desk-mcp.mjs");
+/** A payload path: always `/`, on every host. */
+const BRIDGE_FILE = "bin/slp-desk-mcp.mjs";
 const HIDDEN_TOOL = "slp_desk_internal";
 const STATUS_TOOL = "slp_status";
 const HANDBACK_SUBMIT_TOOL = "slp_handback_submit";
@@ -623,6 +625,8 @@ function makeExportVerifier(realpath: (path: string) => string): ExportVerifier 
 
 export function createDeskBridge(deps: DeskBridgeDeps) {
   const platform = deps.platform ?? process.platform;
+  /** A pipe is not a file: nothing to unlink, chmod or walk. Closing the server removes it. */
+  const pipe = platform === "win32";
   const uuid = deps.uuid ?? (() => randomUUID());
   const now = deps.now ?? (() => new Date());
   const kill = deps.kill ?? ((pid: number) => process.kill(pid, 0));
@@ -2188,11 +2192,6 @@ export function createDeskBridge(deps: DeskBridgeDeps) {
 
   async function runStart(): Promise<void> {
     if (stopped) return;
-    if (platform === "win32") {
-      state = { kind: "unavailable", code: "CAPABILITY_GAP", reason: "no Windows transport — unix-socket only" };
-      publishReady("unavailable");
-      return;
-    }
     /** F8: stop() may run while an await below is still pending — after each
      *  resumption re-check the flag and undo whatever this attempt already
      *  acquired so nothing outlives plugin cleanup. */
@@ -2216,14 +2215,14 @@ export function createDeskBridge(deps: DeskBridgeDeps) {
       if (await abortIfStopped()) return;
       stableRoot = resolved.stableRoot;
       binding = resolved.binding;
-      paths = deskBridgePaths(stableRoot);
+      paths = deskBridgePaths(stableRoot, platform);
       // F7: lstat every path component under the verified root — a symlinked
       // or non-directory intermediate would silently place the socket, lock
       // and installed binary outside it (launchers assertRealSetPath rule).
       assertRealComponents(stableRoot, paths.enforcementDir, "desk bridge");
       assertRealComponents(stableRoot, deskReposDir(stableRoot), "desk bridge");
       assertRealComponents(stableRoot, paths.repoDir, "desk bridge");
-      assertRealComponents(stableRoot, dirname(paths.socketPath), "desk bridge");
+      if (!pipe) assertRealComponents(stableRoot, dirname(paths.socketPath), "desk bridge");
       assertRealComponents(stableRoot, dirname(paths.lockPath), "desk bridge");
       assertRealComponents(stableRoot, dirname(paths.bridgePath), "desk bridge");
       ensurePrivateDirectory(paths.enforcementDir, platform);
@@ -2241,7 +2240,7 @@ export function createDeskBridge(deps: DeskBridgeDeps) {
       }
       // The socket file without a live lock holder is leftover, never a
       // peer — only we hold the lock here, so replacing it is safe.
-      try { unlinkSync(paths.socketPath); } catch { /* absent */ }
+      if (!pipe) { try { unlinkSync(paths.socketPath); } catch { /* absent */ } }
       // F1: install the verified stable binary eagerly while the lifecycle
       // lock still makes this instance the sole writer — a drifted or
       // missing install only warns; the graft re-verifies per call and
@@ -2258,7 +2257,7 @@ export function createDeskBridge(deps: DeskBridgeDeps) {
       });
       if (await abortIfStopped()) return;
       try {
-        chmodSync(paths.socketPath, 0o600);
+        if (!pipe) chmodSync(paths.socketPath, 0o600);
       } catch (error) {
         await new Promise<void>(resolve => server!.close(() => resolve()));
         server = null;

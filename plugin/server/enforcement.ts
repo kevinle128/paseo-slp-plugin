@@ -13,7 +13,8 @@
 // the preference owner, and no view here is an acceptance verdict.
 
 import { z } from "zod";
-import { readdirSync, realpathSync } from "node:fs";
+import { readdirSync } from "node:fs";
+import { realpathSync } from "./runtime/filesystem.ts";
 import { join } from "node:path";
 import { FetchAgentsResponseMessageSchema } from "@getpaseo/protocol/messages";
 import {

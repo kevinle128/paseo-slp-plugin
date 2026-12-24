@@ -1,7 +1,7 @@
 import type { Environment, InstalledManifest } from './types.ts';
 import type { RuntimeError } from './types.ts';
 import { readFileSync, lstatSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, sep } from 'node:path';
 import { roles, orchestrates } from './profiles.ts';
 import { files, hash, readJson } from './package.ts';
 import { spawnKit } from './spawn-kit.ts';
@@ -21,8 +21,10 @@ export function bundleParts(role: string) {
   return ['common.md', `roles/${role}.md`, ...(orchestrates(role) ? ['delegation.md'] : [])];
 }
 
-// POSIX single-quote escaping for one shell argument.
-const shq = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
+// Single-quote escaping for one shell argument. Claude Code and Codex both run commands
+// in PowerShell on Windows, where a quote inside is doubled.
+const quoter = (powershell: boolean) => (value: string) =>
+  `'${value.replaceAll("'", powershell ? "''" : "'\\''")}'`;
 
 // Managed launch (spec §10): the plugin dispatcher freezes the verified Node,
 // the stable candidate root and the canonical daemon home in the provider env.
@@ -66,7 +68,7 @@ function communicationLanguage(env: Environment, explicitUnset = false) {
 // home inside its request JSON. install/upgrade/uninstall are standalone-
 // install operations — never this managed runtime's lifecycle — but they are
 // listed so an authorized use still names the home explicitly.
-function managedHelpers(cli: string, home: string, role: string) {
+function managedHelpers(cli: string, home: string, role: string, shq: (value: string) => string) {
   const q = shq(home);
   return `Managed runtime helpers (SLP_MANAGED_RUNTIME=1) — always this verified Node, stable runtime CLI and explicit daemon home:\n` +
     `  ${cli} routes <repository> --paseo-home ${q}\n` +
@@ -131,7 +133,7 @@ export function policyLocators(root: string, role: string, env: Environment = pr
 // session entry.
 export function carrierBlock(kit: ReturnType<typeof spawnKit>, locators: ReturnType<typeof policyLocators>, caption: string, root: string) {
   const base = join(root, '.');
-  const directory = base.endsWith('/') ? base : `${base}/`;
+  const directory = base.endsWith(sep) ? base : `${base}${sep}`;
   const lines = locators.map(entry => {
     if (!entry.path.startsWith(directory)) throw new Error(`Policy locator ${entry.path} is outside ${directory}`);
     const relative = entry.path.slice(directory.length);
@@ -148,29 +150,32 @@ export function carrierBlock(kit: ReturnType<typeof spawnKit>, locators: ReturnT
 
 // Freeze policy from the verified candidate; only managed language state is live.
 // Entry and re-anchor share the same core, never independently summarized rules.
-export function roleDelivery(root: string, role: string, env: Environment = process.env, options: { carrier?: boolean } = {}) {
+export function roleDelivery(root: string, role: string, env: Environment = process.env, options: { carrier?: boolean; platform?: string } = {}) {
   env = { ...env };
+  const powershell = (options.platform ?? process.platform) === 'win32';
+  const shq = quoter(powershell);
   const parts = bundleParts(role);
   const read = (path: string) => readFileSync(join(root, 'src', path), 'utf8');
   const managed = managedRuntime(env);
   // Managed sessions render the verified absolute Node and the stable runtime
   // CLI; unmanaged sessions keep the historical `node <bin/slp.mjs>` form.
   const cli = managed
-    ? `${shq(managed.node)} ${shq(join(managed.runtimeRoot, 'bin/slp.mjs'))}`
+    ? `${powershell ? '& ' : ''}${shq(managed.node)} ${shq(join(managed.runtimeRoot, 'bin/slp.mjs'))}`
     : `node ${shq(join(root, 'bin/slp.mjs'))}`;
   // Policy text may name only the managed runtime root — never this checkout's
   // path — so the skill/policy locators derive from policyRoot, not root.
   const policyRoot = managed ? managed.runtimeRoot : root;
   const policyDir = join(policyRoot, 'src');
   const core = `${SLP_ROLE_PREFIX}${role}\n` + parts.map(path => read(path) + '\n').join('');
-  const recoveryCli = managed
-    ? `env SLP_MANAGED_RUNTIME=1 SLP_NODE_BIN=${shq(managed.node)} SLP_RUNTIME_ROOT=${shq(managed.runtimeRoot)} SLP_DAEMON_HOME=${shq(managed.daemonHome)} ${cli}`
+  const recoveryCli = managed && powershell
+    ? `$env:SLP_MANAGED_RUNTIME='1'; $env:SLP_NODE_BIN=${shq(managed.node)}; $env:SLP_RUNTIME_ROOT=${shq(managed.runtimeRoot)}; $env:SLP_DAEMON_HOME=${shq(managed.daemonHome)}; ${cli}`
+    : managed ? `env SLP_MANAGED_RUNTIME=1 SLP_NODE_BIN=${shq(managed.node)} SLP_RUNTIME_ROOT=${shq(managed.runtimeRoot)} SLP_DAEMON_HOME=${shq(managed.daemonHome)} ${cli}`
     : cli;
-  const recovery = `Installed policy directory: ${policyDir}\nPolicy recovery command: ${recoveryCli} instructions ${role}\n`;
+  const recovery = `${powershell ? 'The commands below are for PowerShell.\n' : ''}Installed policy directory: ${policyDir}\nPolicy recovery command: ${recoveryCli} instructions ${role}\n`;
   const entryPrefix = core +
     (orchestrates(role) ? `For repo setup/update, use ${join(policyRoot, 'skills/paseo-slp-onboarding/SKILL.md')}.\n` : '') +
     recovery + `Snapshot command: ${cli} snapshot <repository>\n` +
-    (managed ? managedHelpers(cli, managed.daemonHome, role) : '');
+    (managed ? managedHelpers(cli, managed.daemonHome, role, shq) : '');
   // Compute the measured carrier once, alongside the immutable core. launch.ts
   // opts out when it owns the carrier so the initial prompt never duplicates it.
   const carrier = options.carrier === false ? '' : carrierBlock(spawnKit(role), policyLocators(policyRoot, role, env), SESSION_LOCATOR_CAPTION, policyRoot);
@@ -182,9 +187,9 @@ export function roleDelivery(root: string, role: string, env: Environment = proc
   };
 }
 
-export function roleBundle(root: string, role: string, env: Environment = process.env, options?: { carrier?: boolean }) {
+export function roleBundle(root: string, role: string, env: Environment = process.env, options?: { carrier?: boolean; platform?: string }) {
   const delivery = roleDelivery(root, role, env, options);
   return { role: delivery.role, parts: delivery.parts, orchestrates: delivery.orchestrates, instructions: delivery.entry() };
 }
 
-export const roleInstructions = (root: string, role: string, env: Environment = process.env, options?: { carrier?: boolean }) => roleBundle(root, role, env, options).instructions;
+export const roleInstructions = (root: string, role: string, env: Environment = process.env, options?: { carrier?: boolean; platform?: string }) => roleBundle(root, role, env, options).instructions;

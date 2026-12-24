@@ -6,7 +6,7 @@
 // journal — operation intent is the manager's job.
 import { createHash } from "node:crypto";
 import * as fsp from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { OperationConflict } from "../shared/contracts.ts";
 import type { EmbeddedPayload, Materializer, MaterializeResult } from "../shared/contracts.ts";
 import {
@@ -20,6 +20,7 @@ import {
   openExclusiveFile,
   publicationStagingPaths,
 } from "./publication-files.ts";
+import { modeMatches } from "./runtime/filesystem.ts";
 
 const sha256hex = (bytes: Buffer | string): string =>
   createHash("sha256").update(bytes).digest("hex");
@@ -152,7 +153,7 @@ const verifyTreeFile = async (directory: string, path: string, spec: TreeSpec): 
     if (stat.mode & 0o7000) {
       throw integrity(`candidate file carries special mode bits: ${(stat.mode & 0o7777).toString(8)}`, path);
     }
-  } else if ((stat.mode & 0o7777) !== spec.mode) {
+  } else if (!modeMatches(stat.mode & 0o7777, spec.mode)) {
     throw integrity(`candidate file mode diverged: expected ${spec.mode.toString(8)}, found ${(stat.mode & 0o7777).toString(8)}`, path);
   }
   if (spec.sha256 !== null) {
@@ -313,7 +314,7 @@ const ensureStagingRoot = async (stable: string, stagingRoot: string): Promise<v
 const ensureParents = async (staging: string, target: string): Promise<void> => {
   const created: string[] = [];
   let current = dirname(target);
-  while (current !== staging && current.startsWith(`${staging}/`)) {
+  while (current !== staging && current.startsWith(`${staging}${sep}`)) {
     const stat = await lstatOrNull(current);
     if (stat) {
       if (stat.isSymbolicLink() || !stat.isDirectory()) {
@@ -434,7 +435,7 @@ export function createMaterializer(payload: EmbeddedPayload): Materializer {
         }
         // Verify each file back from disk: regular file, exact mode, exact bytes.
         const stat = await lstatOrNull(target);
-        if (!stat || stat.isSymbolicLink() || !stat.isFile() || (stat.mode & 0o7777) !== file.mode) {
+        if (!stat || stat.isSymbolicLink() || !stat.isFile() || !modeMatches(stat.mode & 0o7777, file.mode)) {
           throw integrity("staged file failed disk verification", file.path);
         }
         const actualSha = sha256hex(await fsp.readFile(target));
@@ -475,7 +476,10 @@ export function createMaterializer(payload: EmbeddedPayload): Materializer {
         await fsp.rename(staging, destination);
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
-        if (code === "ENOTEMPTY" || code === "EEXIST" || code === "EISDIR") {
+        // Windows reports a rename onto an existing directory as EPERM.
+        const occupied = code === "ENOTEMPTY" || code === "EEXIST" || code === "EISDIR"
+          || (process.platform === "win32" && code === "EPERM" && await lstatOrNull(destination) !== null);
+        if (occupied) {
           // Another publisher won: verify its destination completely, then
           // drop only this operation's staging (finally below).
           await verifyPublished(destination, candidateSha, payload.payloadSha256);

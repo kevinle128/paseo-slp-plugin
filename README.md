@@ -131,7 +131,7 @@ candidate proof and required independent review still apply; a tiny task grants 
 You need:
 
 - Paseo daemon **and app** `>=0.11.0` (minimum supported host; the SDK version this checkout builds against is pinned in `package.json`) for native screen/sidebar UI, with `pluginsEnabled: true` and an effective `mcp.enabled: true`
-- a POSIX daemon host (Linux/macOS), with Node.js 22.x from 22.18, or Node.js 23.6+
+- a Linux, macOS or Windows daemon host (Windows runs [Claude Code and Codex seats only](docs/operations.md#windows-hosts)), with Node.js 22.x from 22.18, or Node.js 23.6+
   (native TypeScript stripping)
 - the CLI of each provider family you use (Codex, Pi, Devin, Claude, OpenCode, Antigravity, Cursor), signed in on the daemon host;
   Pi needs repeatable `--append-system-prompt` support

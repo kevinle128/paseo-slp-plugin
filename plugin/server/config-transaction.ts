@@ -11,7 +11,7 @@
 // mutation — the file is never "fixed" by stripping.
 
 import { z } from "zod";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   AgentProfileSchema,
   AgentSkillSelectionSchema,
@@ -52,6 +52,7 @@ import {
   OWNED_PROVIDER_ID_RE,
   ROLES,
   ownedProviderId,
+  platformFamilyIds,
 } from "../shared/runtime/families.ts";
 import {
   FAMILIES,
@@ -585,12 +586,16 @@ function desiredProviderEnv(
   };
 }
 
-function launcherPathFor(launchSet: LaunchSet, providerId: string): string {
-  const file = launchSet.files.find(entry => entry.path.endsWith(`/${providerId}`));
+/** The provider argv: the launcher itself, or [node, module] for a Windows set. The host
+ *  keeps the tail for the hook families' version probe, the only ones a Windows set holds. */
+function launcherCommand(launchSet: LaunchSet, providerId: string, nodePath: string): string[] {
+  const script = launchSet.files.find(entry => basename(entry.path) === `${providerId}.mjs`);
+  if (script) return [nodePath, script.path];
+  const file = launchSet.files.find(entry => basename(entry.path) === providerId);
   if (!file) {
     throw new Error(`launch set ${launchSet.launchSetSha256} lacks launcher ${providerId}`);
   }
-  return file.path;
+  return [file.path];
 }
 
 /** The generated provider entries for a launch set + resolution.
@@ -638,11 +643,14 @@ export function desiredProviderEntries(
       combos.push({ family, role });
     }
   }
+  // A Windows set has launchers only for the families that run there.
+  const windowsSet = launchSet.files.some(file => file.path.endsWith(".mjs"));
   const entries: Record<string, OwnedProviderValue> = {};
   for (const { family, role } of combos) {
     const binary = resolution.binaries[family];
     const binaryPath = binary.available ? binary.path : null;
     const id = ownedProviderId(family, role);
+    if (windowsSet && !platformFamilyIds("win32").includes(family)) continue;
     const paseoTools = role === "peer"
       ? { disabledTools: [...PEER_PASEO_TOOLS_POLICY.disabledTools] }
       : undefined;
@@ -662,7 +670,7 @@ export function desiredProviderEntries(
         // WRITTEN_PROVIDER_FIELDS, so live entries keep their old labels
         // until the next activation rewrites them; no migration.
         label: `SLP ${FAMILY_LABEL[family]} ${ROLE_DISPLAY[role]}${retained.has(id) ? " (existing agents)" : ""}`,
-        command: [launcherPathFor(launchSet, id)],
+        command: launcherCommand(launchSet, id, resolution.node.path),
         env: {
           ...desiredProviderEnv(family, {
             runtimePath,
@@ -680,7 +688,7 @@ export function desiredProviderEntries(
     entries[id] = {
       extends: PROVIDER_EXTENDS[family],
       label: `SLP ${FAMILY_LABEL[family]} ${ROLE_DISPLAY[role]}${retained.has(id) ? " (existing agents)" : ""}`,
-      command: [launcherPathFor(launchSet, id)],
+      command: launcherCommand(launchSet, id, resolution.node.path),
       env: desiredProviderEnv(family, {
         runtimePath,
         nodePath: resolution.node.path,

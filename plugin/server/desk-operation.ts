@@ -2,8 +2,9 @@
 // the exact invocation and each phase; the task ledger still owns task effects.
 // Only the winner of the exclusive intent publication executes. A crash or
 // concurrent replay reads partial evidence and NEVER continues effects.
-import { constants, closeSync, fstatSync, fsyncSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { constants, closeSync, fstatSync, fsyncSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { openNoFollow } from "./runtime/filesystem.ts";
 import { z } from "zod";
 import { canonicalSha256 } from "./config-view.ts";
 import { assertRealComponents, ensurePrivateDirectory, fsyncDirectory } from "./kept-files.ts";
@@ -39,7 +40,7 @@ export function createDeskOperations(stableRoot: string) {
     nativeKey(identity));
   function read(path: string): z.infer<typeof Record> | null {
     let fd;
-    try { fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW); }
+    try { fd = openNoFollow(path, constants.O_RDONLY); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; throw error; }
     try {
       const stat = fstatSync(fd);
@@ -53,7 +54,7 @@ export function createDeskOperations(stableRoot: string) {
     const row = { schemaVersion: 1, previousSha256, body, sha256: canonicalSha256({ previousSha256, body }) };
     const bytes = JSON.stringify(row);
     if (Buffer.byteLength(bytes) > CAP) throw new Error("operation record exceeds budget");
-    const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+    const fd = openNoFollow(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
     try { writeFileSync(fd, bytes); fsyncSync(fd); } finally { closeSync(fd); }
     fsyncDirectory(join(path, ".."), process.platform);
     return row.sha256;

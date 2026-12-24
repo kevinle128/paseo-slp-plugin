@@ -1,6 +1,6 @@
 // Operator-only RPC adapter: provenance, schemas and output bounds belong here.
 // The shared recovery engine never runs on an unverified or foreign home.
-import { realpathSync } from "node:fs";
+import { realpathSync } from "./runtime/filesystem.ts";
 import { join } from "node:path";
 import {
   RecoverLockInput, RecoverLockOutput, WIRE_LIMITS,

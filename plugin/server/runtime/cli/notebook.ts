@@ -1,7 +1,8 @@
 import type { RuntimeError } from './types.ts';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstatSync, realpathSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
+import { realpathSync } from '../filesystem.ts';
 import { isAbsolute, join, resolve } from 'node:path';
 import { agents } from './agents.ts';
 import { resolveHome } from './managed-home.ts';

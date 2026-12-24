@@ -27,6 +27,8 @@ export async function lstatOrNull(path: string) {
 }
 
 export async function fsyncDirectory(path: string): Promise<void> {
+  // Windows cannot flush a directory handle (EPERM).
+  if (process.platform === "win32") return;
   const handle = await open(path, "r");
   try { await handle.sync(); } finally { await handle.close(); }
 }
