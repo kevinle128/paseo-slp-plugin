@@ -170,6 +170,27 @@ test('crash after verified (attempt returned, commit never wrote) → complete f
   assert.equal(daemon.patchCalls.length, 1);
 });
 
+test('restore-before keeps injection on when the host had it on without a config entry', async t => {
+  const home = makeHome(t, { version: 1, daemon: { mcp: { enabled: true } } });
+  const binaries = makeBinaries(t);
+  const daemon = await makeDaemon(t, home, { overrides: { mcpInjectIntoAgents: true } });
+  const deps = makeDeps({ execOpts: { binaries } });
+  dirBlocker(home);
+  armRecoveryFault(deps, 'activate', 'settled');
+  const managerA = createManager(deps);
+  const opId = randomUUID();
+  await managerA.activate(activateInput(home, deps.payload, opId), daemon);
+  await waitRecovery(managerA, home, daemon);
+  const managerB = createManager(makeDeps({ payload: deps.payload, execOpts: { binaries } }));
+  const recId = randomUUID();
+  await managerB.reconcile(reconcileInput(home, recId, 'restore-before', opId), daemon);
+  const done = await waitTerminal(managerB, home, recId, daemon);
+  assert.equal(done.operation.outcome, 'succeeded', JSON.stringify(done.conflicts));
+  assert.equal(done.state, 'INACTIVE');
+  assert.equal(Object.keys(slpProvidersOf(readConfigJson(home))).length, 0);
+  assert.equal(readConfigJson(home).daemon.mcp.injectIntoAgents, true);
+});
+
 test('restore-before on an applied activation → inverse patch once, providers removed, runtime retained', async t => {
   const { home, binaries, daemon, deps } = await makePluginFixture(t);
   dirBlocker(home);

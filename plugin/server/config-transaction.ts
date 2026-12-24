@@ -892,6 +892,8 @@ function diskMatchesEndpoint(
   owned: ProjectionValue,
   allProfilesSha256: string,
   unrelatedPersistedSha256: string,
+  /** What an absent injection flag means: the host's own default on the before endpoint. */
+  absentInjection = false,
 ): EndpointMatch {
   const problems: string[] = [];
   let observed: ProjectionValue;
@@ -932,11 +934,11 @@ function diskMatchesEndpoint(
     }
   }
   // injectIntoAgents restores semantically: the patch can only write a
-  // boolean, so "absent" in an endpoint means effective false — an explicit
-  // false on disk satisfies it (§8.3 restore rule).
+  // boolean, so "absent" in an endpoint means the value that was effective
+  // then — the same explicit boolean on disk satisfies it (§8.3 restore rule).
   const injection = mcpFlagPresence(rawJson, "injectIntoAgents");
-  const observedInject = injection.present ? injection.value === true : false;
-  const expectedInject = owned.injectIntoAgents.present ? owned.injectIntoAgents.value === true : false;
+  const observedInject = injection.present ? injection.value === true : absentInjection;
+  const expectedInject = owned.injectIntoAgents.present ? owned.injectIntoAgents.value === true : absentInjection;
   if (observedInject !== expectedInject) {
     problems.push("daemon.mcp.injectIntoAgents");
   }
@@ -974,6 +976,7 @@ function liveMatchesEndpoint(
   owned: ProjectionValue,
   allProfilesSha256: string,
   expectedEnabled: boolean,
+  absentInjection = false,
 ): EndpointMatch {
   const problems: string[] = [];
   if (effective.enabled !== expectedEnabled) {
@@ -998,7 +1001,7 @@ function liveMatchesEndpoint(
   if (!liveProfilesMatch) {
     problems.push("live agentProfiles");
   }
-  const expectedInject = owned.injectIntoAgents.present ? owned.injectIntoAgents.value : false;
+  const expectedInject = owned.injectIntoAgents.present ? owned.injectIntoAgents.value : absentInjection;
   if (effective.injectIntoAgents !== expectedInject) {
     problems.push("live mcp.injectIntoAgents");
   }
@@ -1030,10 +1033,10 @@ export function classifyState(
   plan: PlanValue,
 ): Classification {
   const effective = effectiveView(effectiveConfig);
-  const diskBefore = diskMatchesEndpoint(rawJson, plan.before.owned, plan.before.allProfilesSha256, plan.before.unrelatedPersistedSha256);
+  const diskBefore = diskMatchesEndpoint(rawJson, plan.before.owned, plan.before.allProfilesSha256, plan.before.unrelatedPersistedSha256, plan.before.effectiveInjection);
   const diskAfter = diskMatchesEndpoint(rawJson, plan.afterOwned, plan.afterAllProfilesSha256, plan.before.unrelatedPersistedSha256);
   const liveBefore = liveMatchesEndpoint(
-    effective, plan.before.owned, plan.before.allProfilesSha256, plan.before.effectiveEnabled,
+    effective, plan.before.owned, plan.before.allProfilesSha256, plan.before.effectiveEnabled, plan.before.effectiveInjection,
   );
   const liveAfter = liveMatchesEndpoint(
     effective, plan.afterOwned, plan.afterAllProfilesSha256, plan.before.effectiveEnabled,

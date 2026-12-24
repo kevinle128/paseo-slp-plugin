@@ -517,6 +517,21 @@ test('unrelated config is preserved byte-for-byte across activation and deactiva
   assert.equal(config.daemon.mcp.injectIntoAgents, false);
 });
 
+test('a host that turns injection on when the config does not name it: activation needs no edit, deactivate keeps it on', async t => {
+  const home = makeHome(t, { version: 1, daemon: { mcp: { enabled: true } } });
+  const daemon = await makeDaemon(t, home, { overrides: { mcpInjectIntoAgents: true } });
+  const deps = makeDeps({ execOpts: { binaries: makeBinaries(t) } });
+  const manager = createManager(deps);
+  const act = await manager.activate(activateInput(home, deps.payload, randomUUID()), daemon);
+  const active = await waitTerminal(manager, home, act.operation.operationId, daemon);
+  assert.equal(active.operation.outcome, 'succeeded', JSON.stringify(active.conflicts));
+  assert.equal(readConfigJson(home).daemon.mcp.injectIntoAgents, true);
+  const deact = await manager.deactivate(deactivateInput(home, randomUUID(), active.binding.bindingSha256), daemon);
+  const done = await waitTerminal(manager, home, deact.operation.operationId, daemon);
+  assert.equal(done.operation.outcome, 'succeeded', JSON.stringify(done.conflicts));
+  assert.equal(readConfigJson(home).daemon.mcp.injectIntoAgents, true, 'the tools stay on, as before activation');
+});
+
 test('deactivate semantic restore: absent injectIntoAgents → explicit false', async t => {
   const { home, binaries, daemon, deps } = await makePluginFixture(t, { version: 1, daemon: { mcp: { enabled: true } } });
   const manager = createManager(deps);
