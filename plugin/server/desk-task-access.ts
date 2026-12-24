@@ -1,6 +1,6 @@
 // Build task IO from the bound repository and a private per-repository root.
 // A declared target path never expands access to another Git repository.
-import { realpathSync } from "node:fs";
+import { realpathSync } from "./runtime/filesystem.ts";
 import { createHash } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 import { assertRealComponents, ensurePrivateDirectory } from "./kept-files.ts";

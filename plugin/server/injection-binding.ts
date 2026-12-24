@@ -17,7 +17,7 @@
 //
 // Limitation: the injection path has no caller hostId, so only the daemon
 // home side of the target is checked (contract §5).
-import { realpathSync } from "node:fs";
+import { realpathSync } from "./runtime/filesystem.ts";
 import { join } from "node:path";
 import { detectDaemonHome } from "./daemon-home.ts";
 import type { Journal } from "./journal.ts";

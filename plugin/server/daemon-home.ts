@@ -8,7 +8,8 @@
 // config.json — the manager names the link case, jev keeps its generic
 // wording — passed as `notRegularConfigMessage`. The returned `configPath`
 // is carried by the manager's HomeContext; the jev module ignores it.
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync } from "node:fs";
+import { realpathSync } from "./runtime/filesystem.ts";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { OperationConflict } from "../shared/contracts.ts";

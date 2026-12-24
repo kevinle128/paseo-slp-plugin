@@ -6,6 +6,7 @@
 // frames are real.
 
 import test from 'node:test';
+import net from 'node:net';
 import assert from 'node:assert/strict';
 import {
   BIN_SOURCE,
@@ -59,6 +60,8 @@ import { DeskTaskDispatchInput, DeskTaskIntegrateInput } from '../plugin/shared/
 
 const REQUEST_CAP = WIRE_LIMITS.deskBridgeRequestBytes;
 const RESPONSE_CAP = WIRE_LIMITS.deskBridgeResponseBytes;
+// Windows has no permission bits, and a pipe is not a file.
+const POSIX = process.platform !== 'win32';
 const FIXED_AT = '2026-01-01T00:00:00.000Z';
 const PROVIDER = 'slp-codex-peer';
 // Real pin: these fixtures verify packaged-binary graft integrity.
@@ -108,8 +111,10 @@ test('start binds the socket 0600 under enforcement/, takes the repo lock, stop 
   assert.equal(f.bridge.state().kind, 'listening');
   assert.equal(f.bridge.socketPath(), f.paths.socketPath);
 
-  assert.equal(statSync(f.paths.socketPath).mode & 0o777, 0o600);
-  assert.equal(statSync(f.paths.enforcementDir).mode & 0o777, 0o700);
+  if (POSIX) {
+    assert.equal(statSync(f.paths.socketPath).mode & 0o777, 0o600);
+    assert.equal(statSync(f.paths.enforcementDir).mode & 0o777, 0o700);
+  }
   const holder = JSON.parse(readFileSync(f.paths.lockPath, 'utf8'));
   assert.equal(holder.pid, process.pid);
   assert.equal(typeof holder.instanceNonce, 'string');
@@ -122,15 +127,15 @@ test('start binds the socket 0600 under enforcement/, takes the repo lock, stop 
   assert.equal(f.bridge.state().kind, 'unavailable');
 });
 
-test('Windows is a typed CAPABILITY_GAP, never a fake adapter', async t => {
-  const f = await started(t, { platform: 'win32' });
-  assert.equal(f.outcome, 'unavailable');
-  assert.deepEqual(f.bridge.state(), {
-    kind: 'unavailable',
-    code: 'CAPABILITY_GAP',
-    reason: 'no Windows transport — unix-socket only',
-  });
-  assert.equal(existsSync(f.paths.socketPath), false);
+if (!POSIX) test('a pipe name that another process owns leaves the bridge unavailable', async t => {
+  const f = bridgeFixture(t, {});
+  const squatter = net.createServer();
+  await new Promise(resolve => squatter.listen(f.paths.socketPath, resolve));
+  t.after(() => { f.bridge.stop(); squatter.close(); });
+  void f.bridge.start();
+  assert.equal(await f.bridge.whenReady(), 'unavailable');
+  assert.match(f.bridge.state().reason, /EADDRINUSE/);
+  assert.equal(await f.bridge.agentCreateGraft(createRequest()), undefined);
 });
 
 test('a binding-less home leaves the bridge inert (CAPABILITY_GAP)', async t => {
@@ -194,7 +199,7 @@ test('a binding that appears after load restarts the bridge on the next slp seat
   assert.equal(second.config.mcpServers.slp_desk.env.SLP_DESK_HANDLE, 'other-handle');
   assert.equal(f.bridge.state().kind, 'listening');
   assert.equal(JSON.parse(readFileSync(f.paths.lockPath, 'utf8')).pid, process.pid);
-  assert.equal(statSync(f.paths.socketPath).mode & 0o777, 0o600);
+  if (POSIX) assert.equal(statSync(f.paths.socketPath).mode & 0o777, 0o600);
   // The failed attempt plus one shared restart. A second graft must not
   // open another lifecycle.
   assert.equal(reads, 3);
@@ -426,7 +431,8 @@ test('handshake budget rejection names tooling recovery', { timeout: 12000 }, as
   const conn = await connect(f.paths.socketPath);
   t.after(() => conn.destroy());
   const reader = new LineReader(conn);
-  await new Promise(resolve => setImmediate(resolve));
+  // A named pipe reaches the server a few turns later than a Unix socket.
+  for (let turn = 0; turn < 50; turn++) await new Promise(resolve => setImmediate(resolve));
   t.mock.timers.tick(10000);
   const ack = JSON.parse((await reader.next()).toString());
   assert.equal(ack.error.code, 'INVALID_RECORD');
@@ -1264,7 +1270,7 @@ test('F1: start self-installs the verified binary at the stable path (sha == pin
   const f = await started(t);
   assert.equal(existsSync(f.paths.bridgePath), true);
   assert.equal(sha256Hex(readFileSync(f.paths.bridgePath)), PIN);
-  assert.equal(statSync(f.paths.bridgePath).mode & 0o777, 0o600);
+  if (POSIX) assert.equal(statSync(f.paths.bridgePath).mode & 0o777, 0o600);
   // A GC'd candidate dir cannot strand a verified install — graft still
   // serves the stable path without re-reading the candidate.
   rmSync(join(f.runtimePath, 'bin', 'slp-desk-mcp.mjs'));

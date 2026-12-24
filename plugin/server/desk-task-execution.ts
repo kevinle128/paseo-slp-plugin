@@ -8,7 +8,8 @@
 
 import { deliveryMessageIds, matchesDelivery, type DeliveryTimelineItem } from "./delivered-input.ts";
 import { randomBytes } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { join, sep } from "node:path";
+import { modeMatches, realpathSync } from "./runtime/filesystem.ts";
 import type {
   DeskRejectionValue, DeskTaskActionEntryValue,
   DeskTaskAttemptEntryValue, DeskTaskDispatchInputValue,
@@ -1000,20 +1001,20 @@ function persistMeasureArtifact(
 ): { path: string; artifactSha256: string } {
   const dir = joinAdapter(deps, repoKey, scopeDir);
   deps.fs.ensureDir(dir);
-  const path = `${dir}/${name}.measure.json`;
+  const path = join(dir, `${name}.measure.json`);
   const bytes = Buffer.from(JSON.stringify(measure, null, 2));
   deps.fs.writeFile(path, bytes, 0o600);
   return { path, artifactSha256: sha256Hex(bytes) };
 }
 
 const joinAdapter = (deps: TaskExecutionDeps, repoKey: string, scopeDir: string) =>
-  `${deps.scratch.stableRoot}/task-exec/${repoKey}/${scopeDir}`;
+  join(deps.scratch.stableRoot, "task-exec", repoKey, scopeDir);
 
 async function repoTopOf(ctx: RunnerCtx, deps: TaskExecutionDeps): Promise<string> {
   const ledger = readLedger(deps, ctx.repoKey);
   if (isRejection(ledger)) throw new Error("ledger unreadable");
   const common = ledger.repo.gitCommonDir;
-  return deps.git.top(common.replace(/\/\.git\/?$/, "") || common);
+  return deps.git.top(common.replace(/[\\/]\.git[\\/]?$/, "") || common);
 }
 
 async function integrateStage(
@@ -1123,8 +1124,8 @@ async function integrateStage(
     resultArtifact = persistMeasureArtifact(deps, ctx.repoKey, `integrations/${actionId}`, "source-result", sourceMeasure);
     // Stage admission covers immutable proof retention outside removable dirs.
     const proofRoot = paths.integration(actionId!);
-    deps.fs.writeFile(`${proofRoot}/original.actual-fs.map.json`, recoveryMapBytes(targetMeasure), 0o600);
-    deps.fs.writeFile(`${proofRoot}/expected-combined.actual-fs.map.json`, recoveryMapBytes(targetMeasure, expectedStageMap(targetMeasure, confined.delta)), 0o600);
+    deps.fs.writeFile(join(proofRoot, "original.actual-fs.map.json"), recoveryMapBytes(targetMeasure), 0o600);
+    deps.fs.writeFile(join(proofRoot, "expected-combined.actual-fs.map.json"), recoveryMapBytes(targetMeasure, expectedStageMap(targetMeasure, confined.delta)), 0o600);
     if (stageKind === "git-worktree") {
       if (targetMeasure.head === null) {
         return rejected("CAPABILITY_GAP", "the target has no HEAD to stage from", "stage as content-dir or commit a base first");
@@ -1214,7 +1215,7 @@ function readMeasureArtifact(
   deps: TaskExecutionDeps, repoKey: string, scopeDir: string, name: string,
   pin: DeskTaskMeasurePinValue | null,
 ): RepositoryMeasure | null {
-  const path = `${joinAdapter(deps, repoKey, scopeDir)}/${name}.measure.json`;
+  const path = join(joinAdapter(deps, repoKey, scopeDir), `${name}.measure.json`);
   if (!deps.fs.exists(path)) return null;
   try {
     const bytes = deps.fs.readFile(path);
@@ -1402,8 +1403,8 @@ const resolveRecipeCwd = (fs: TaskFsIo, stageDir: string, declared?: string): st
   if (raw.includes("\0") || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) return null;
   try {
     const base = fs.realpath(stageDir);
-    const real = fs.realpath(`${stageDir}/${raw}`);
-    if (real !== base && !real.startsWith(`${base}/`)) return null;
+    const real = fs.realpath(join(stageDir, raw));
+    if (real !== base && !real.startsWith(base + sep)) return null;
     return real;
   } catch {
     return null;
@@ -1413,13 +1414,13 @@ const resolveRecipeCwd = (fs: TaskFsIo, stageDir: string, declared?: string): st
 function ownedRecoveryPaths(ctx: RunnerCtx, deps: TaskExecutionDeps, actionId: string) {
   const paths = adapterPaths(deps.scratch.stableRoot, ctx.repoKey);
   const root = paths.integration(actionId);
-  return {stageDir: paths.stage(actionId), backupDir: paths.backup(actionId), manifestPath: `${root}/backup.manifest.json`,
-    originalPath: `${root}/original.actual-fs.map.json`, combinedPath: `${root}/expected-combined.actual-fs.map.json`};
+  return {stageDir: paths.stage(actionId), backupDir: paths.backup(actionId), manifestPath: join(root, "backup.manifest.json"),
+    originalPath: join(root, "original.actual-fs.map.json"), combinedPath: join(root, "expected-combined.actual-fs.map.json")};
 }
 
 function readPrivateProof(deps: TaskExecutionDeps, path: string): Buffer {
   const st = deps.fs.lstat(path);
-  if (!st.isFile || st.isSymlink || st.mode !== 0o600) throw new Error("RECOVERY_INTEGRITY: proof kind/mode");
+  if (!st.isFile || st.isSymlink || !modeMatches(st.mode, 0o600)) throw new Error("RECOVERY_INTEGRITY: proof kind/mode");
   const bytes = deps.fs.readFile(path);
   if (bytes.byteLength > DEFAULT_IO_LIMITS.maxTotalBytes) throw new Error("RECOVERY_INTEGRITY: proof cap");
   return bytes;
@@ -1643,6 +1644,9 @@ async function referenceBaseGap(
   return null;
 }
 
+/** Git writes `/` in every path it records, also on Windows. */
+const gitSpelling = (path: string): string => path.replaceAll(sep, "/");
+
 const cleanupEntryRef = (row: Pick<DeskTaskActionEntryValue, "entryId" | "entrySha256">): DeskTaskIntegrationEntryRefValue =>
   ({entryId: row.entryId, entrySha256: row.entrySha256});
 
@@ -1659,7 +1663,7 @@ async function cleanupGitRegistration(
   const raw = await deps.git.worktreeList(row.targetCwd);
   if (Buffer.byteLength(raw) > 1024 * 1024) throw new Error("CLEANUP_GIT: registration cap");
   const records = raw.split("\0\0").filter(Boolean).map(record => record.split("\0").filter(Boolean));
-  const matches = records.filter(fields => fields.includes(`worktree ${path}`));
+  const matches = records.filter(fields => fields.includes(`worktree ${gitSpelling(path)}`));
   if (matches.length === 0) return null;
   if (matches.length !== 1) throw new Error("CLEANUP_GIT: duplicate registration");
   const head = matches[0]!.find(field => field.startsWith("HEAD "))?.slice(5);
@@ -1674,12 +1678,12 @@ async function cleanupGitRegistration(
     throw new Error("CLEANUP_GIT: aliased or locked admin registration");
   }
   const readAdmin = (name: string) => {
-    const path = `${gitDir}/${name}`, stat = deps.fs.lstat(path);
+    const path = join(gitDir, name), stat = deps.fs.lstat(path);
     if (!stat.isFile || stat.isSymlink || stat.bytes > 4096) throw new Error("CLEANUP_GIT: unsupported admin metadata");
     return deps.fs.readFile(path);
   };
   const pointer = readAdmin("gitdir");
-  if (pointer.byteLength > 4096 || pointer.toString().trim() !== `${path}/.git`) throw new Error("CLEANUP_GIT: admin pointer mismatch");
+  if (pointer.byteLength > 4096 || pointer.toString().trim() !== gitSpelling(join(path, ".git"))) throw new Error("CLEANUP_GIT: admin pointer mismatch");
   const adminHead = readAdmin("HEAD");
   if (adminHead.byteLength > 4096 || adminHead.toString().trim() !== head) throw new Error("CLEANUP_GIT: admin HEAD mismatch");
   return DeskTaskIntegrationCleanupGitRegistration.parse({path, commonDir, gitDir, head});
@@ -1783,8 +1787,8 @@ async function cleanupSourceEvidence(
 ): Promise<[DeskTaskMeasurePinValue, DeskTaskMeasurePinValue]> {
   const attempt = row.resultId === null ? null : findAttemptForResult(ledger, row.resultId);
   if (attempt === null || row.sourceBase === null || row.sourceResult === null || row.sourceCwd === null) throw new Error("CLEANUP_SOURCE: absent admitted map provenance");
-  const basePath = `${joinAdapter(deps, ctx.repoKey, `attempts/${attempt.attemptId}`)}/base.measure.json`;
-  const resultPath = `${joinAdapter(deps, ctx.repoKey, `integrations/${row.actionId}`)}/source-result.measure.json`;
+  const basePath = join(joinAdapter(deps, ctx.repoKey, `attempts/${attempt.attemptId}`), "base.measure.json");
+  const resultPath = join(joinAdapter(deps, ctx.repoKey, `integrations/${row.actionId}`), "source-result.measure.json");
   const baseBytes = readPrivateProof(deps, basePath), resultBytes = readPrivateProof(deps, resultPath);
   if (row.sourceBase.artifactSha256 === null || sha256Hex(baseBytes) !== row.sourceBase.artifactSha256
     || row.sourceResult.artifactSha256 === null || sha256Hex(resultBytes) !== row.sourceResult.artifactSha256) throw new Error("CLEANUP_SOURCE: retained artifact byte drift");
@@ -1830,7 +1834,7 @@ async function observeIntegrationCleanup(
   if (!deps.fs.exists(owned)) artifact = {path: owned, kind: "missing", mode: null, bytes: null};
   else {
     const stat = deps.fs.lstat(owned);
-    artifact = {path: owned, kind: stat.isSymlink ? "symlink" : stat.isFile ? "regular" : "other", mode: stat.mode,
+    artifact = {path: owned, kind: stat.isSymlink ? "symlink" : stat.isFile ? "regular" : "other", mode: modeMatches(stat.mode, 0o600) ? 0o600 : stat.mode,
       bytes: stat.isFile && !stat.isSymlink && stat.bytes <= DEFAULT_IO_LIMITS.maxTotalBytes ? new Uint8Array(deps.fs.readFile(owned)) : null};
   }
   return DeskTaskIntegrationCleanupObserverResponse.parse({version: 1, purpose: request.purpose, progressKind: request.progressKind,
@@ -1872,7 +1876,7 @@ async function restoreIssuedStagePointer(
     || canonicalSha256(evidence.permit) !== canonicalSha256(permit) || canonicalSha256(evidence.verificationRef) !== canonicalSha256(permit.verificationRef)) {
     throw new Error("CLEANUP_POINTER: exact admitted stage/account/permit unavailable");
   }
-  const leaf = `${stage.resourceKey}/.git`;
+  const leaf = join(stage.resourceKey, ".git");
   // Only ENOENT establishes absence; an existing leaf still needs the
   // complete post-ISSUE drift check before the ordinary Git removal.
   let absent = false;
@@ -1944,7 +1948,7 @@ async function restoreIssuedStagePointer(
   }
   const before = bundle.resources.find(resource => resource.pin.resourceId === permit.resourceId)?.entries.find(entry => entry.path === ".git");
   const current = fresh.resources.find(resource => resource.resourceId === permit.resourceId);
-  const bytes = Buffer.from(`gitdir: ${stage.gitRegistration.gitDir}\n`);
+  const bytes = Buffer.from(`gitdir: ${gitSpelling(stage.gitRegistration.gitDir)}\n`);
   if (before?.kind !== "file" || bytes.byteLength > 4096 || before.bytes !== bytes.byteLength || before.sha256 !== sha256Hex(bytes)
     || current === undefined || current.entries.some(entry => entry.path === ".git") || current.gitRegistration === null
     || canonicalSha256(current.gitRegistration) !== canonicalSha256(stage.gitRegistration)) {

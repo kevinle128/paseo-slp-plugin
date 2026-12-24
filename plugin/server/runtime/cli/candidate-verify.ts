@@ -158,7 +158,8 @@ import type { RuntimeError } from './types.ts';
 // every child failure is IO_FAILURE. The view is evidence, not acceptance:
 // checks stay claimed, quiescence is never established.
 import { spawnSync } from 'node:child_process';
-import { accessSync, closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync, readSync, realpathSync } from 'node:fs';
+import { accessSync, closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync, readSync } from 'node:fs';
+import { realpathSync } from '../filesystem.ts';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { hash, identity } from './package.ts';

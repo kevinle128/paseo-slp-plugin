@@ -9,13 +9,15 @@ import { execFile as execFileCb } from "node:child_process";
 import {
   chmodSync, closeSync, constants, copyFileSync, existsSync, fchmodSync,
   fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync,
-  readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
+  readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
   writeSync,
 } from "node:fs";
-import { basename, dirname, join, normalize, resolve, sep } from "node:path";
+import { entryMode, modeMatches, realpathSync } from "./runtime/filesystem.ts";
+import { basename, delimiter, dirname, join, normalize, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
 import { candidateModulePath } from "./candidate-module.ts";
+import { windowsInvocation } from "../shared/runtime/windows-command.mjs";
 
 const defaultExec = promisify(execFileCb);
 export const sha256Hex = (bytes: string | NodeJS.ArrayBufferView) =>
@@ -150,6 +152,13 @@ export type TaskBoundedExec = (
 
 const OUTPUT_PREVIEW_BYTES = 4096;
 
+/** A recipe names `npm`, which is npm.cmd on Windows, and Windows itself looks only for .exe. */
+function windowsProgram(name: string): string {
+  if (process.platform !== "win32" || /[\\/.]/.test(name)) return name;
+  return (process.env.PATH ?? "").split(delimiter).filter(Boolean)
+    .flatMap(dir => [join(dir, `${name}.exe`), join(dir, `${name}.cmd`)]).find(path => existsSync(path)) ?? name;
+}
+
 export function boundedArgv(exec: TaskExecLike = defaultExec): TaskBoundedExec {
   return async (cmd, argv, ctx) => {
     const start = Date.now();
@@ -160,14 +169,16 @@ export function boundedArgv(exec: TaskExecLike = defaultExec): TaskBoundedExec {
       ...over,
     });
     try {
-      const result = await exec(cmd, argv, {
+      const { file, args, windowsVerbatimArguments } = windowsInvocation(process.platform, process.env.ComSpec, windowsProgram(cmd), argv);
+      const result = await exec(file, args, {
+        ...(windowsVerbatimArguments ? { windowsVerbatimArguments } : {}),
         timeout: ctx.limits.timeoutMs,
         maxBuffer: ctx.limits.maxOutputBytes,
         windowsHide: true,
         cwd: ctx.cwd,
         env: {
           PATH: process.env.PATH ?? "",
-          HOME: process.env.HOME ?? "",
+          HOME: process.env.HOME ?? process.env.USERPROFILE ?? "",
           TMPDIR: process.env.TMPDIR ?? "/tmp",
         },
       });
@@ -272,7 +283,7 @@ export function createTaskFsIo(allowedRoots: string[]): TaskFsIo {
     exists: path => lstatSync(path, { throwIfNoEntry: false }) !== undefined,
     lstat: path => {
       const st = lstatSync(guard(path));
-      return { isFile: st.isFile(), isSymlink: st.isSymbolicLink(), isDirectory: st.isDirectory(), mode: st.mode & 0o777, bytes: st.size };
+      return { isFile: st.isFile(), isSymlink: st.isSymbolicLink(), isDirectory: st.isDirectory(), mode: entryMode(st), bytes: st.size };
     },
     listDirectory: path => {
       const dir = guard(path), st = lstatSync(dir);
@@ -301,7 +312,7 @@ export function createTaskFsIo(allowedRoots: string[]): TaskFsIo {
         while (written < bytes.byteLength) written += writeSync(fd, bytes, written);
         fchmodSync(fd, mode);
         const st = fstatSync(fd);
-        if (!st.isFile() || st.size !== bytes.byteLength || (st.mode & 0o777) !== mode) throw new Error(`EXCLUSIVE_CREATE: ${path} descriptor mismatch`);
+        if (!st.isFile() || st.size !== bytes.byteLength || !modeMatches(st.mode & 0o777, mode)) throw new Error(`EXCLUSIVE_CREATE: ${path} descriptor mismatch`);
       } catch (error) {
         throw error instanceof Error && error.message.startsWith("EXCLUSIVE_CREATE:") ? error
           : new Error(`EXCLUSIVE_CREATE: ${path} failed after create (${String(error).slice(0, 160)})`);
@@ -352,7 +363,7 @@ export type TaskGitIo = {
 const GIT_LIMITS = { timeoutMs: 30000, maxBuffer: 16 * 1024 * 1024 };
 const GIT_ENV = () => ({
   PATH: process.env.PATH ?? "",
-  HOME: process.env.HOME ?? "",
+  HOME: process.env.HOME ?? process.env.USERPROFILE ?? "",
   TMPDIR: process.env.TMPDIR ?? "/tmp",
 });
 
@@ -425,6 +436,9 @@ export function createTaskGitIo(exec: TaskExecLike = defaultExec): TaskGitIo {
       if (!/^[a-f0-9]{40,64}$/.test(head)) throw new TaskMeasurementError("reference did not resolve to a commit");
       const tree = await bounded(root, ["ls-tree", "-rz", "--full-tree", head], 1024 * 1024);
       if (!Buffer.from(tree.toString("utf8")).equals(tree)) throw new TaskMeasurementError("non-UTF8 reference paths are unsupported");
+      // Git for Windows checks a symbolic link out as a plain file unless core.symlinks is on.
+      const linksAsFiles = process.platform === "win32"
+        && await runOrNull(root, ["config", "--type=bool", "--get", "core.symlinks"]).then(value => value?.trim() === "false");
       const entries: RepoEntry[] = [];
       let totalBytes = 0;
       for (const record of tree.toString("utf8").split("\0").filter(Boolean)) {
@@ -435,13 +449,17 @@ export function createTaskGitIo(exec: TaskExecLike = defaultExec): TaskGitIo {
         if (tab < 0 || !safeRel(path) || kind !== "blob" || !["100644", "100755", "120000"].includes(mode)) {
           throw new TaskMeasurementError(`unsupported reference entry: ${path} (${mode}:${kind})`);
         }
-        const bytes = await bounded(root, ["cat-file", "blob", oid], 8 * 1024 * 1024);
+        // Git for Windows checks text out with CRLF by default, so compare with the
+        // bytes that a checkout of this blob writes. A symlink has no filter.
+        const read = process.platform === "win32" && mode !== "120000"
+          ? ["cat-file", "--filters", `--path=${path}`, oid] : ["cat-file", "blob", oid];
+        const bytes = await bounded(root, read, 8 * 1024 * 1024);
         totalBytes += bytes.byteLength;
         if (totalBytes > 64 * 1024 * 1024) throw new TaskMeasurementError("reference exceeds the 64 MiB measurement cap");
         const digest = sha256Hex(bytes);
-        entries.push(mode === "120000"
+        entries.push(mode === "120000" && !linksAsFiles
           ? { path, kind: "symlink", mode: 0o777, sha256: digest }
-          : { path, kind: "file", mode: mode === "100755" ? 0o755 : 0o644, sha256: digest });
+          : { path, kind: "file", mode: mode === "100755" && process.platform !== "win32" ? 0o755 : 0o644, sha256: digest });
       }
       const mapSha256 = measureMapSha256({ entries });
       return {
@@ -604,7 +622,7 @@ export function createBoundedMeasure(deps: {
         cwd: root,
         env: {
           PATH: process.env.PATH ?? "",
-          HOME: process.env.HOME ?? "",
+          HOME: process.env.HOME ?? process.env.USERPROFILE ?? "",
           TMPDIR: process.env.TMPDIR ?? "/tmp",
           SLP_MEASURE_SPEC: spec,
           SLP_MEASURE_REPO: root,
@@ -638,7 +656,7 @@ export function createContentMapMeasure(
       const st = lstatSync(abs);
       if (st.isSymbolicLink()) {
         const target = readlinkSync(abs);
-        entries.push({ path: rel, kind: "symlink", mode: st.mode & 0o777, sha256: sha256Hex(target), linkTarget: target });
+        entries.push({ path: rel, kind: "symlink", mode: entryMode(st), sha256: sha256Hex(target), linkTarget: target });
         return;
       }
       if (st.isDirectory()) {
@@ -647,7 +665,7 @@ export function createContentMapMeasure(
       }
       if (!st.isFile()) throw new Error(`CONTENT_MAP_UNSUPPORTED: ${rel}`);
       if (st.size > maxFileBytes) throw new Error(`CONTENT_MAP_CAP: ${rel} exceeds ${maxFileBytes} bytes`);
-      entries.push({ path: rel, kind: "file", mode: st.mode & 0o777, sha256: sha256Hex(readFileSync(abs)) });
+      entries.push({ path: rel, kind: "file", mode: entryMode(st), sha256: sha256Hex(readFileSync(abs)) });
     };
     walk("");
     const payload = { kind: "content-map", entries };

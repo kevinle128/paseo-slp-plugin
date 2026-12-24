@@ -17,7 +17,8 @@
 // Every writer — the Manager card and the bell's disable-notifications
 // action — goes through commit(): one CAS token read, awaited agent
 // validation, token recheck, atomic write.
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { realpathSync } from "../runtime/filesystem.ts";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { OperationConflict } from "../../shared/contracts.ts";

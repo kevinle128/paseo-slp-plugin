@@ -1,7 +1,8 @@
 import type { CandidateIdentity, InstalledManifest, NestedSnapshot, Snapshot, SnapshotEntry } from './types.ts';
 import type { RuntimeError } from './types.ts';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, lstatSync, readlinkSync, mkdirSync, writeFileSync, copyFileSync, rmSync, renameSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, lstatSync, readlinkSync, mkdirSync, writeFileSync, copyFileSync, rmSync, renameSync } from 'node:fs';
+import { entryMode, realpathSync } from '../filesystem.ts';
 import { resolve, join, isAbsolute } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
@@ -208,7 +209,7 @@ function gitlinkEntry(root: string, path: string, link: { conflicted: boolean; i
 export function snapshot(root: string): Snapshot {
   root = realpathSync(root);
   const git = (args: string[]) => execFileSync('git', ['--no-optional-locks', '-C', root, ...args], { maxBuffer: 32 * 1024 * 1024 });
-  if (git(['rev-parse', '--show-toplevel']).toString().trim() !== root) throw new Error('Snapshot requires repository root');
+  if (realpathSync(git(['rev-parse', '--show-toplevel']).toString().trim()) !== root) throw new Error('Snapshot requires repository root');
   const names = [...new Set(git(['ls-files', '-z', '--cached', '--others', '--exclude-standard']).toString().split('\0').filter(Boolean))].sort();
   // Index entries at mode 160000 are gitlinks; stage 0 carries the pointer OID,
   // stages 1–3 mean a conflicted merge state for that path.
@@ -238,7 +239,7 @@ export function snapshot(root: string): Snapshot {
         }
         throw new Error(`Submodules/directories unsupported: ${name}`);
       }
-      return [{ path: name, mode: stat.mode & 0o777, sha256: hash(stat.isSymbolicLink() ? readlinkSync(join(root, name)) : readFileSync(join(root, name))), kind: stat.isSymbolicLink() ? 'symlink' : 'file' }];
+      return [{ path: name, mode: entryMode(stat), sha256: hash(stat.isSymbolicLink() ? readlinkSync(join(root, name)) : readFileSync(join(root, name))), kind: stat.isSymbolicLink() ? 'symlink' : 'file' }];
     } catch (error) {
       if ((error as RuntimeError).code === 'ENOENT') return [{ path: name, deleted: true }];
       throw error;

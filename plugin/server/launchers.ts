@@ -22,7 +22,10 @@
 //
 // Publication follows §5: build in memory, stage under .staging/<op-id>,
 // verify staged bytes/modes from disk, fsync, rename into place, re-verify.
-// Windows is fail-closed (UNSUPPORTED_PLATFORM) per spec §6.
+//
+// On Windows the set holds one `slp-<family>-<role>.mjs` module per role of the
+// families that run there, and the provider command is [node, module]: Windows
+// cannot start a .cmd without cmd.exe, which refuses a line break in an argument.
 
 import { createHash } from "node:crypto";
 import {
@@ -37,6 +40,7 @@ import {
   stat,
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
 import { OperationConflict } from "../shared/contracts.ts";
 import { DESK_BRIDGE_PROTOCOL } from "../shared/enforcement.ts";
@@ -48,7 +52,7 @@ import type {
   LaunchSet,
   LaunchSetRequest,
 } from "../shared/contracts.ts";
-import { FAMILY_IDS, HOOK_FAMILY_IDS, ROLES, persistedFamilyIds, type RoleName } from "../shared/runtime/families.ts";
+import { FAMILY_IDS, HOOK_FAMILY_IDS, ROLES, persistedFamilyIds, platformFamilyIds, type RoleName } from "../shared/runtime/families.ts";
 import {
   PRIVATE_DIR_MODE,
   PrivateDirectoryCreationError,
@@ -60,6 +64,7 @@ import {
   openExclusiveFile,
   publicationStagingPaths,
 } from "./publication-files.ts";
+import { modeMatches } from "./runtime/filesystem.ts";
 
 // The family/role axes derive from the shared registry (families.ts) — the
 // exports keep their historical names so existing imports keep working.
@@ -118,7 +123,7 @@ export function launcherName(family: FamilyName, role: Role): string {
   return `slp-${family}-${role}`;
 }
 
-function buildManifest(request: LaunchSetRequest): LaunchManifest {
+function buildManifest(request: LaunchSetRequest, platform: string): LaunchManifest {
   const binaries = {} as Record<FamilyName, BinaryResolution>;
   for (const family of FAMILIES) {
     const entry = request.binaries[family];
@@ -143,8 +148,8 @@ function buildManifest(request: LaunchSetRequest): LaunchManifest {
     binaries,
     families: [...FAMILIES],
     roles: [...ROLES],
-    launcherFamilies: [...FAMILIES],
-    gateFamilies: [...GATE_FAMILIES],
+    launcherFamilies: [...platformFamilyIds(platform)],
+    gateFamilies: GATE_FAMILIES.filter(family => platformFamilyIds(platform).includes(family)),
   };
   // P2-d — the bridge pin is recorded at publish, inside the manifest the
   // binding's launchManifestSha256 already commits to (P2-b amend seam:
@@ -208,6 +213,15 @@ function gateLauncherScript(
   );
 }
 
+/** The Windows gate launcher: a module that Node runs directly. The gate itself strips
+ *  NODE_OPTIONS from the family process. */
+function windowsGateLauncherModule(gatePath: string, binaryPath: string): string {
+  return (
+    `process.env.SLP_FAMILY_BIN = ${JSON.stringify(binaryPath)};\n` +
+    `await import(${JSON.stringify(pathToFileURL(gatePath).href)});\n`
+  );
+}
+
 interface PlannedFile {
   name: string;
   bytes: Buffer;
@@ -219,7 +233,7 @@ interface PlannedFile {
  *  picks which families get files (absent = all four, the legacy layout),
  *  `gateFamilies` picks which of those are gate execs rather than shim
  *  launchers (absent = all shim). */
-function planFiles(manifest: LaunchManifest, directory: string): PlannedFile[] {
+function planFiles(manifest: LaunchManifest, directory: string, platform: string): PlannedFile[] {
   const manifestPath = join(directory, MANIFEST_NAME);
   const digest = sha256(manifestBytes(manifest));
   const shimPath = join(manifest.candidate.path, SHIM_RELATIVE_PATH);
@@ -230,6 +244,15 @@ function planFiles(manifest: LaunchManifest, directory: string): PlannedFile[] {
   ];
   for (const family of manifest.launcherFamilies ?? manifest.families) {
     for (const role of manifest.roles) {
+      if (platform === "win32") {
+        if (!gate.has(family)) throw new OperationConflict("RUNTIME_INTEGRITY", `launch.json names ${family}, which has no Windows launcher`);
+        files.push({
+          name: `${launcherName(family, role)}.mjs`,
+          bytes: Buffer.from(windowsGateLauncherModule(gatePath, manifest.binaries[family]?.path ?? ""), "utf8"),
+          mode: LAUNCHER_MODE,
+        });
+        continue;
+      }
       const bytes = gate.has(family)
         ? gateLauncherScript(
             manifest.node,
@@ -347,7 +370,7 @@ async function writeExclusive(path: string, bytes: Buffer, mode: number): Promis
   await chmod(path, mode);
 }
 
-async function readPlanned(directory: string, file: PlannedFile): Promise<void> {
+async function readPlanned(directory: string, file: PlannedFile, platform: string): Promise<void> {
   const path = join(directory, file.name);
   let info;
   try {
@@ -373,7 +396,7 @@ async function readPlanned(directory: string, file: PlannedFile): Promise<void> 
   // Full permission + special bits: 0o7777 so setuid/setgid/sticky drift is
   // caught, not just the rwx triple.
   const mode = info.mode & 0o7777;
-  if (mode !== file.mode) {
+  if (!modeMatches(mode, file.mode, platform)) {
     throw new OperationConflict(
       "RUNTIME_INTEGRITY",
       `launch-set member ${file.name} mode ${mode.toString(8)} != ${file.mode.toString(8)}`,
@@ -438,12 +461,6 @@ async function ensurePrivateDirectory(directory: string, what: string): Promise<
 
 export function createLauncherBuilder(deps: { platform?: string } = {}): LauncherBuilder {
   const platform = deps.platform ?? process.platform;
-  const unsupported = (): never => {
-    throw new OperationConflict(
-      "UNSUPPORTED_PLATFORM",
-      "SLP managed launch is POSIX-only in v1; Windows activation is fail-closed (spec §6).",
-    );
-  };
 
   /** lstat every component of the launch-set path inside the stable root:
    * the set directory, its launchers/ parent and the stable root itself must
@@ -508,7 +525,7 @@ export function createLauncherBuilder(deps: { platform?: string } = {}): Launche
         { path: real },
       );
     }
-    const planned = planFiles(manifest, real);
+    const planned = planFiles(manifest, real, platform);
     const names = new Set(planned.map(file => file.name));
     for (const entry of await readdir(real)) {
       if (!names.has(entry)) {
@@ -519,7 +536,7 @@ export function createLauncherBuilder(deps: { platform?: string } = {}): Launche
     }
     const files: LauncherFileValue[] = [];
     for (const file of planned) {
-      await readPlanned(real, file);
+      await readPlanned(real, file, platform);
       if (file.name !== MANIFEST_NAME) {
         files.push({ path: join(real, file.name), sha256: sha256(file.bytes), mode: file.mode });
       }
@@ -541,9 +558,8 @@ export function createLauncherBuilder(deps: { platform?: string } = {}): Launche
 
   return {
     async publish(request: LaunchSetRequest): Promise<LaunchSet> {
-      if (platform === "win32") unsupported();
       validateRequest(request);
-      const manifest = buildManifest(request);
+      const manifest = buildManifest(request, platform);
       const digest = sha256(manifestBytes(manifest));
       const directory = join(request.stableRoot, "launchers", digest);
       if (await pathIsDirectory(directory)) {
@@ -574,13 +590,13 @@ export function createLauncherBuilder(deps: { platform?: string } = {}): Launche
           path: staging,
         });
       }
-      const planned = planFiles(manifest, directory);
+      const planned = planFiles(manifest, directory, platform);
       for (const file of planned) {
         await writeExclusive(join(staging, file.name), file.bytes, file.mode);
       }
       await fsyncDirectory(staging);
       for (const file of planned) {
-        await readPlanned(staging, file);
+        await readPlanned(staging, file, platform);
       }
       const launchersRoot = join(request.stableRoot, "launchers");
       await ensurePrivateDirectory(launchersRoot, "launchers root");
@@ -600,7 +616,6 @@ export function createLauncherBuilder(deps: { platform?: string } = {}): Launche
     },
 
     async verify(directory: string): Promise<LaunchSet> {
-      if (platform === "win32") unsupported();
       return verifyDirectory(directory);
     },
   };

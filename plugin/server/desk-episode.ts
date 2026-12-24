@@ -1,6 +1,7 @@
 // Advisory episode tracking. The bridge is the writer; metadata IO never
 // mutates the work ledger or admits/rejects a native effect. No host calls.
-import { closeSync, constants, fdatasyncSync, fstatSync, lstatSync, openSync, readFileSync, unlinkSync, writeFileSync, type Stats } from 'node:fs';
+import { closeSync, constants, fdatasyncSync, fstatSync, lstatSync, readFileSync, unlinkSync, writeFileSync, type Stats } from 'node:fs';
+import { openNoFollow } from './runtime/filesystem.ts';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { canonicalSha256 } from './config-view.ts';
@@ -84,7 +85,7 @@ export function createEpisodeTracker(stableRoot: string, deps: { now?: () => Dat
     if (info.size > 1024 * 1024) throw new MetadataFault('episode-state-budget');
     const cached = cache.get(agentId);
     if (cached?.stamp === stamp(info)) return cached.state;
-    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const fd = openNoFollow(path, constants.O_RDONLY | constants.O_NONBLOCK);
     try {
       const before = fstatSync(fd);
       if (!before.isFile() || stamp(before) !== stamp(info)) throw new Error('episode metadata changed');
@@ -154,7 +155,7 @@ export function createEpisodeTracker(stableRoot: string, deps: { now?: () => Dat
         }
         const path = pathOf(input.agentId), lock = `${path}.lock`;
         let lockFd: number;
-        try { lockFd = openSync(lock, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600); }
+        try { lockFd = openNoFollow(lock, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600); }
         catch (error) {
           if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new MetadataFault('episode-lock-retained');
           throw error;
@@ -185,8 +186,8 @@ export function createEpisodeTracker(stableRoot: string, deps: { now?: () => Dat
           // Synchronize append data and file length; mtime is not evidence. A
           // torn append is detected on restart and remains an advisory gap;
           // never truncate or discard previously recorded evidence.
-          const flags = constants.O_WRONLY | constants.O_NOFOLLOW | (prior ? constants.O_APPEND : constants.O_CREAT | constants.O_EXCL);
-          const fd = openSync(path, flags, 0o600);
+          const flags = constants.O_WRONLY | (prior ? constants.O_APPEND : constants.O_CREAT | constants.O_EXCL);
+          const fd = openNoFollow(path, flags, 0o600);
           let info: Stats;
           try {
             info = fstatSync(fd);

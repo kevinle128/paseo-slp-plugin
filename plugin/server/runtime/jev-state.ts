@@ -39,7 +39,8 @@ function inspectKey(file: string): KeyInspection {
   }
   if (!stat.isFile()) return { ok: false, reason: "not-regular" };
   const mode = stat.mode & 0o777;
-  if ((stat.mode & 0o077) !== 0) return { ok: false, reason: "permissions", mode };
+  // Windows keeps no permission bits; the user profile ACL protects the file there.
+  if (process.platform !== "win32" && (stat.mode & 0o077) !== 0) return { ok: false, reason: "permissions", mode };
   return { ok: true, mode };
 }
 

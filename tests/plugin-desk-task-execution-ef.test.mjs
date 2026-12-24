@@ -11,7 +11,7 @@ import {
   readlinkSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import {
   adapterPaths, applyDeltaToTarget, backupDeltaPaths, computeDelta,
@@ -39,7 +39,7 @@ import { runScopeDeclare, runScopeTransition } from '../plugin/server/desk-scope
 import { snapshot } from '../plugin/server/runtime/cli/package.ts';
 
 
-import { GIT_ENV, git, world, mechanicalDispatch, mechanicalIntegration, evolveSource, REPO_KEY, NOW, uuid, fixtureCtx, coreDouble, fixtureDeps, fixtureLedger, fixtureNativeCreateRequest, fixtureHost, dispatchBase, bootstrapInput, reuseFixture, reuseInput, stageFixture, taskWithInjectedEffect, REAL_REPO, realMember, realDesk, taskSpec, realLifecycle, observeAndRuleTask, integrationRequest, fixtureCleanup, completeIntegration, scopeFor, assertRecoveryTargetFenced, correctionStaged, c2Staged, c2LandResolved, withoutBootstrapIo, pointerCleanupCut } from './helpers/task-execution-fixtures.mjs';
+import { GIT_ENV, WINDOWS, git, world, mechanicalDispatch, mechanicalIntegration, evolveSource, REPO_KEY, NOW, uuid, fixtureCtx, coreDouble, fixtureDeps, fixtureLedger, fixtureNativeCreateRequest, fixtureHost, dispatchBase, bootstrapInput, reuseFixture, reuseInput, stageFixture, taskWithInjectedEffect, REAL_REPO, realMember, realDesk, taskSpec, realLifecycle, observeAndRuleTask, integrationRequest, fixtureCleanup, completeIntegration, scopeFor, assertRecoveryTargetFenced, correctionStaged, c2Staged, c2LandResolved, withoutBootstrapIo, pointerCleanupCut } from './helpers/task-execution-fixtures.mjs';
 
 for (const partial of [false,true]) test(`EF-1 real Core+Git: ${partial?'partial':'full'} apply lost observe retains exact recovery plan and resources`,async t=>{
   const {d,result,actionId}=await correctionStaged(t);
@@ -131,12 +131,12 @@ test('EF-2 backup: symlink x and file x.link restore exact bytes, link and permi
   const delta={entries:[{path:'x',op:'modify',kind:'symlink',sha256:null,mode:0o777},{path:'x.link',op:'modify',kind:'file',sha256:null,mode:0o640}],changedPaths:['x','x.link'],digest:'fixture'};
   const manifest=backupDeltaPaths({fs:w.fs,targetRoot:w.repo,backupDir,delta});
   assert.equal(new Set(manifest.map(e=>e.blobKey)).size,2);
-  assert.equal(manifest.find(e=>e.path==='x.link').mode,0o640);
-  for(const e of manifest)assert.equal(lstatSync(join(backupDir,e.blobKey)).mode&0o777,0o600,'stored blob permissions differ from original target mode');
+  assert.equal(manifest.find(e=>e.path==='x.link').mode,WINDOWS?0o644:0o640);
+  if(!WINDOWS)for(const e of manifest)assert.equal(lstatSync(join(backupDir,e.blobKey)).mode&0o777,0o600,'stored blob permissions differ from original target mode');
   rmSync(join(w.repo,'x'));symlinkSync('changed.txt',join(w.repo,'x'));writeFileSync(join(w.repo,'x.link'),'changed file\n');chmodSync(join(w.repo,'x.link'),0o600);
   restoreFromBackup({fs:w.fs,targetRoot:w.repo,backupDir,manifest});
   assert.equal(readlinkSync(join(w.repo,'x')),'kept.txt');assert.equal(readFileSync(join(w.repo,'x.link'),'utf8'),'original file\n');
-  assert.equal(lstatSync(join(w.repo,'x.link')).mode&0o777,0o640);
+  if(!WINDOWS)assert.equal(lstatSync(join(w.repo,'x.link')).mode&0o777,0o640);
 });
 
 
@@ -158,8 +158,8 @@ test('EF-1/2 real Core+Git: tampered backup blob blocks apply and cleanup, prese
   const {d,result,actionId}=await correctionStaged(t);
   const owned=adapterPaths(d.w.scratch,d.repoKey), write=d.deps.fs.writeFile;
   let targetWrites=0;const copy=d.deps.fs.copyFile;
-  d.deps.fs={...d.deps.fs,copyFile:(src,dst,mode)=>{if(dst.startsWith(d.w.repo+'/'))targetWrites++;return copy(src,dst,mode);},
-    writeFile:(path,bytes,mode)=>write(path,path.startsWith(owned.backup(actionId)+'/blobs/')?Buffer.from('tampered blob'):bytes,mode)};
+  d.deps.fs={...d.deps.fs,copyFile:(src,dst,mode)=>{if(dst.startsWith(d.w.repo+sep))targetWrites++;return copy(src,dst,mode);},
+    writeFile:(path,bytes,mode)=>write(path,path.startsWith(join(owned.backup(actionId),'blobs')+sep)?Buffer.from('tampered blob'):bytes,mode)};
   const out=await runTaskIntegration(d.ctx,integrationRequest(d,result,'land','tamper-land',actionId),d.deps);
   assert.equal(out.landed,false,JSON.stringify(out));assert.equal(targetWrites,0);
   const row=latestTaskEntity(d.ledger(),actionId);assert.equal(row.state,'held');assert.equal(row.landed,null);assert.ok(row.recoveryPlan);
@@ -179,7 +179,7 @@ test('EF-1 real Core+Git: complete original target resolves no-apply without min
     if(input.operation==='observe'&&input.receipt?.phase==='land')return {ok:false,code:'CAPABILITY_GAP',message:'lost no-apply receipt',recovery:'reconcile'};
     return effect(ctx,input,deps);
   }};
-  d.deps.fs={...d.deps.fs,copyFile:(src,dst,mode)=>{if(dst.startsWith(d.w.repo+'/')){writes++;throw new Error('first apply refused');}return copy(src,dst,mode);}};
+  d.deps.fs={...d.deps.fs,copyFile:(src,dst,mode)=>{if(dst.startsWith(d.w.repo+sep)){writes++;throw new Error('first apply refused');}return copy(src,dst,mode);}};
   const out=await runTaskIntegration(d.ctx,integrationRequest(d,result,'land','original-land',actionId),d.deps);
   assert.equal(out.ok,false);assert.equal(writes,1);
   const plan=latestTaskEntity(d.ledger(),actionId).recoveryPlan;assert.ok(plan);
@@ -257,9 +257,9 @@ test('cleanup inventory includes ignored material, empty directories, links, .gi
   writeFileSync(join(root,'ignored.bin'),Buffer.from([0,255,4]));symlinkSync('../repo',join(root,'outside-link'));
   const entries=JSON.parse(collectCleanupInventoryBytes(w.fs,root).toString());
   assert.deepEqual(entries.map(e=>e.path),['.','.git','.gitignore','empty','ignored.bin','outside-link']);
-  assert.equal(entries[0].kind,'directory');assert.equal(entries[0].mode,0o750);
+  assert.equal(entries[0].kind,'directory');assert.equal(entries[0].mode,WINDOWS?0o755:0o750);
   assert.equal(entries.find(e=>e.path==='ignored.bin').sha256,sha256Hex(Buffer.from([0,255,4])));
-  assert.equal(entries.find(e=>e.path==='outside-link').kind,'symlink');assert.equal(entries.find(e=>e.path==='outside-link').sha256,sha256Hex('../repo'));
+  assert.equal(entries.find(e=>e.path==='outside-link').kind,'symlink');assert.equal(entries.find(e=>e.path==='outside-link').sha256,sha256Hex(join('..','repo')));
   assert.equal(entries.some(e=>e.path.startsWith('outside-link/')),false);
 });
 
@@ -278,10 +278,10 @@ test('cleanup registration IO observes exact worktree metadata read-only',async 
   const w=world(t),stage=join(w.scratch,'registered-stage');
   await w.git.worktreeAdd(w.repo,stage,w.head);
   const registration=await w.git.worktreeList(w.repo),gitDir=await w.git.absoluteGitDir(stage);
-  assert.ok(registration.includes(`worktree ${stage}\0`));assert.ok(registration.includes(`HEAD ${w.head}\0`));
-  assert.ok(gitDir.startsWith(join(w.repo,'.git','worktrees')+'/'));
+  assert.ok(registration.includes(`worktree ${stage.replaceAll(sep,'/')}\0`));assert.ok(registration.includes(`HEAD ${w.head}\0`));
+  assert.ok(gitDir.startsWith(join(w.repo,'.git','worktrees')+sep));
   assert.equal((await w.git.commonDir(stage)),realpathSync(join(w.repo,'.git')));
-  assert.equal(readFileSync(join(gitDir,'gitdir'),'utf8').trim(),join(stage,'.git'));
+  assert.equal(readFileSync(join(gitDir,'gitdir'),'utf8').trim(),join(stage,'.git').replaceAll(sep,'/'));
 });
 
 
@@ -382,7 +382,7 @@ test('C2 real Core: two TOTAL verification cycles exhaust without any destructiv
 });
 
 
-for(const drift of ['missing-leaf','survivor-mode','unexpected-path','target-head','source-result','bundle-bytes','forged-permit'])test('C2 pre-ISSUE '+drift+' denies zero deletion',async t=>{
+for(const drift of ['missing-leaf','survivor-mode','unexpected-path','target-head','source-result','bundle-bytes','forged-permit'].filter(drift=>!WINDOWS||drift!=='survivor-mode'))test('C2 pre-ISSUE '+drift+' denies zero deletion',async t=>{
   const {d,result,actionId}=await c2LandResolved(t),plan=latestTaskEntity(d.ledger(),actionId).recoveryPlan;
   assert.equal((await runTaskIntegration(d.ctx,integrationRequest(d,result,'discharge','preissue-verify',actionId),d.deps)).discharged,false);
   const effect=d.deps.task.runTaskEffect,fs=d.deps.fs,gitIo=d.deps.git;let deletes=0;

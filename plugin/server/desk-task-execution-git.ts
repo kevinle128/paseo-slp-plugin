@@ -5,6 +5,7 @@
 // orchestrator feeds pins and records outcomes.
 
 import { createHash } from "node:crypto";
+import { modeMatches } from "./runtime/filesystem.ts";
 import { canonicalJson } from "./config-view.ts";
 import { DeskTaskIntegrationCleanupInventoryEntry } from "../shared/enforcement.ts";
 import type { DeskTaskIntegrationCleanupInventoryEntryValue } from "../shared/enforcement.ts";
@@ -474,7 +475,7 @@ export function verifyBackupIntegrity(deps: {
       || !Number.isInteger(entry.mode) || entry.mode! < 0 || entry.mode! > 0o777 || entry.blobMode !== 0o600) throw new Error("BACKUP_INTEGRITY: invalid manifest");
     const path = join(deps.backupDir, entry.blobKey);
     const st = deps.fs.lstat(path);
-    if (!st.isFile || st.isSymlink || st.mode !== entry.blobMode) throw new Error("BACKUP_INTEGRITY: blob kind/mode");
+    if (!st.isFile || st.isSymlink || !modeMatches(st.mode, entry.blobMode)) throw new Error("BACKUP_INTEGRITY: blob kind/mode");
     const bytes = deps.fs.readFile(path);
     spent += bytes.byteLength;
     if (bytes.byteLength > limits.maxFileBytes || spent > limits.maxTotalBytes || bytes.byteLength !== entry.bytes || sha256Hex(bytes) !== entry.sha256) throw new Error("BACKUP_INTEGRITY: blob bytes/hash");

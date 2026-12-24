@@ -2,8 +2,8 @@
 // bin/slp-desk-mcp.mjs — P2-d desk MCP bridge transport (seat side).
 //
 // Relays raw NDJSON frames between this process's stdin/stdout (the MCP
-// client's stdio channel) and the desk adapter's Unix-domain socket. UDS
-// only — there is no TCP path and never will be. The first frame written
+// client's stdio channel) and the desk adapter's Unix-domain socket (a named
+// pipe on Windows). Local IPC only — there is no TCP path and never will be. The first frame written
 // to the socket is the bridge hello carrying the minted desk handle; the
 // adapter answers one ack line, then every subsequent line is an MCP
 // JSON-RPC frame relayed verbatim in both directions.
@@ -21,9 +21,8 @@
 //    most one in-flight frame, ordering is preserved, and every exit path
 //    flushes pending stdout bytes before returning (process.exit after
 //    run() cannot cut pending frames);
-//  - Windows has no usable transport — startup emits a typed
-//    CAPABILITY_GAP diagnostic and exits non-zero (no fake named-pipe
-//    adapter);
+//  - on Windows SLP_DESK_SOCK is a named pipe, which net.connect dials the
+//    same way;
 //  - connect failures and mid-session drops reconnect with capped backoff
 //    while stdin stays open; every connection re-sends the pinned hello;
 //    startup holds stdin through its bounded dial/hello budget; drops hold
@@ -185,10 +184,6 @@ export async function run({ env, platform, stdin, stdout, stderr, connect, selfS
     stderr.write(diagnosticLine(code, message, recovery) + '\n');
   };
 
-  if (platform === 'win32') {
-    diag('CAPABILITY_GAP', 'desk bridge has no Windows transport — unix-socket only');
-    return 1;
-  }
   const sockPath = env.SLP_DESK_SOCK;
   const handle = env.SLP_DESK_HANDLE;
   if (typeof sockPath !== 'string' || sockPath.length === 0 || sockPath.length > SOCK_CAP) {

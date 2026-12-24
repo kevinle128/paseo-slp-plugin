@@ -38,8 +38,8 @@ async function fixture(t) {
   git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgSign=false', 'commit', '-qm', 'chore: isolated fixture');
   const modulePath = 'plugin/server/runtime/cli/package.ts';
   mkdirSync(join(runtimePath, 'plugin/server/runtime/cli'), { recursive: true });
-  for (const name of ['package.ts', 'types.ts']) {
-    copyFileSync(new URL(`../plugin/server/runtime/cli/${name}`, import.meta.url), join(runtimePath, 'plugin/server/runtime/cli', name));
+  for (const name of ['cli/package.ts', 'cli/types.ts', 'filesystem.ts']) {
+    copyFileSync(new URL(`../plugin/server/runtime/${name}`, import.meta.url), join(runtimePath, 'plugin/server/runtime', name));
   }
   // Receipt chỉ nối seam capture của fixture; không xác nhận host installation.
   writeFileSync(join(runtimePath, 'installed.json'), JSON.stringify({ candidate: { files: [{ path: modulePath }] } }));

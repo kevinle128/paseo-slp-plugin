@@ -19,9 +19,10 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID, createHash } from 'node:crypto';
+import { createLauncherBuilder } from '../plugin/server/launchers.ts';
 import { createManager } from '../plugin/server/manager.ts';
 import { createStateStore } from '../plugin/server/state-store.ts';
 import {
@@ -917,15 +918,21 @@ test('oversized input → INVALID_REQUEST', async t => {
   assert.equal(out.conflicts[0].code, 'INVALID_REQUEST');
 });
 
-test('win32 platform → UNSUPPORTED_PLATFORM before any mutation', async t => {
+test('win32 platform → activation completes', async t => {
   const home = makeHome(t);
   const daemon = await makeDaemon(t, home);
-  const deps = makeDeps({ execOpts: { binaries: makeBinaries(t) }, platform: 'win32' });
+  const deps = makeDeps({ execOpts: { binaries: makeBinaries(t) }, platform: 'win32', launchers: createLauncherBuilder({ platform: 'win32' }) });
   const manager = createManager(deps);
-  const out = await manager.activate(activateInput(home, deps.payload, randomUUID()), daemon);
-  assert.equal(out.accepted, false);
-  assert.equal(out.conflicts[0].code, 'UNSUPPORTED_PLATFORM');
-  assert.ok(!existsSync(join(home, 'slp-runtime')));
+  const opId = randomUUID();
+  await manager.activate(activateInput(home, deps.payload, opId), daemon);
+  const done = await waitTerminal(manager, home, opId, daemon);
+  assert.equal(done.operation.outcome, 'succeeded', JSON.stringify(done));
+  const { providers } = readConfigJson(home).agents;
+  assert.deepEqual(Object.keys(providers).filter(id => id.startsWith('slp-')).sort(),
+    ['claude', 'codex'].flatMap(family => ['lead', 'peer', 'supervisor'].map(role => `slp-${family}-${role}`)));
+  for (const [id, { command }] of Object.entries(providers)) {
+    if (id.startsWith('slp-')) assert.deepEqual([command.length, basename(command[1])], [2, `${id}.mjs`]);
+  }
 });
 
 test('SCHEMA_LOSS: unknown top-level field → rejected before any patch', async t => {

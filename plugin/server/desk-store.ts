@@ -44,7 +44,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { Family, OperationConflict, Sha, Time } from "../shared/contracts.ts";
+import { Family, OperationConflict, Sha, Time, isAbsolutePath } from "../shared/contracts.ts";
 import {
   CHECK_CLASSES,
   CHECK_RUN_STATUSES,
@@ -164,11 +164,12 @@ const CANONICALIZATION = "slp-canonical-json/1";
 const SEGMENT_NAME = /^(\d+)-(\d+)\.jsonl$/;
 const LOCK_RETRY_MS = 25;
 
-/** P2-d — the desk-bridge transport paths. The Unix socket lives at the
+/** P2-d — the desk-bridge transport paths. On Windows `socketPath` is a named pipe, one per
+ *  stable root; the pipe exists only while the bridge listens. The Unix socket lives at the
  *  enforcement root (not inside a repo namespace — it serves every seat
  *  repo); the lifecycle lockfile reuses the reserved repo namespace above so
  *  acquisition, staleness and recovery follow exactly the repo-lock rules. */
-export function deskBridgePaths(stableRoot: string): {
+export function deskBridgePaths(stableRoot: string, platform: string = process.platform): {
   enforcementDir: string;
   socketPath: string;
   /** The self-installed bridge binary — a stable non-SHA path the
@@ -182,7 +183,9 @@ export function deskBridgePaths(stableRoot: string): {
   const paths = deskRepoPaths(stableRoot, repoKey);
   return {
     enforcementDir: paths.enforcementDir,
-    socketPath: join(paths.enforcementDir, "desk.sock"),
+    socketPath: platform === "win32"
+      ? `\\\\.\\pipe\\slp-desk-${sha256Hex(stableRoot).slice(0, 32)}`
+      : join(paths.enforcementDir, "desk.sock"),
     bridgePath: join(paths.enforcementDir, "slp-desk-mcp.mjs"),
     repoKey,
     repoDir: paths.repoDir,
@@ -268,8 +271,6 @@ const RepoSchema = z
     gitCommonDir: z.string().min(1).max(WIRE_LIMITS.targetDaemonHome),
   })
   .strict();
-
-const isAbsolutePath = (value: string): boolean => value.startsWith("/");
 
 /** P2-c membership states — the subset of SeatBindingState the handshake
  *  writes; `attached`/`active` belong to P2-e and no P2-c path creates

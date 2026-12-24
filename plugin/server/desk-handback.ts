@@ -512,7 +512,7 @@ export async function captureSeatSnapshot(deps: CaptureDeps): Promise<ObservedCa
         cwd: repository,
         env: {
           PATH: process.env.PATH ?? "",
-          HOME: process.env.HOME ?? "",
+          HOME: process.env.HOME ?? process.env.USERPROFILE ?? "",
           TMPDIR: process.env.TMPDIR ?? "/tmp",
           SLP_CAPTURE_SPEC: spec,
           SLP_CAPTURE_REPO: repository,

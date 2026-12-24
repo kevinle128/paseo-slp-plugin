@@ -30,6 +30,7 @@
 // grant state, exactly like the shim's probe path).
 import { spawn } from 'node:child_process';
 import { isAbsolute } from 'node:path';
+import { windowsInvocation } from '../plugin/shared/runtime/windows-command.mjs';
 import { exitLikeChild } from '../plugin/server/runtime/cli/exit-like-child.mjs';
 
 // Same list as the installed host's RUNTIME_CONTROL_ENV_KEYS
@@ -57,7 +58,8 @@ const fail = message => {
 function passthrough(binary, argv) {
   const env = { ...process.env };
   for (const key of STRIPPED_ENV_KEYS) delete env[key];
-  const child = spawn(binary, argv, { stdio: 'inherit', env });
+  const { file, args, windowsVerbatimArguments } = windowsInvocation(process.platform, process.env.ComSpec, binary, argv);
+  const child = spawn(file, args, { stdio: 'inherit', env, windowsVerbatimArguments, windowsHide: true });
   child.on('error', error => fail(`cannot exec ${binary}: ${error.message}`));
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => child.kill(signal));
   child.on('exit', exitLikeChild);

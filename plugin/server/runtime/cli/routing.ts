@@ -58,7 +58,8 @@ export interface ResolvedCatalog extends Catalog {
   poolDrift?: PoolDrift | null;
 }
 import type { RuntimeError } from './types.ts';
-import { readFileSync, lstatSync, realpathSync } from 'node:fs';
+import { readFileSync, lstatSync } from 'node:fs';
+import { realpathSync } from '../filesystem.ts';
 import { isAbsolute, join } from 'node:path';
 import { homedir } from 'node:os';
 import { hash } from './package.ts';

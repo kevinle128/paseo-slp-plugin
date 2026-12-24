@@ -1,6 +1,7 @@
 // Retrospective metadata only. None of these observations grant authority.
 import { createHash } from 'node:crypto';
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, readFileSync, statSync } from 'node:fs';
+import { openNoFollow } from './filesystem.ts';
 import { join } from 'node:path';
 
 export type Episode = { episodeId: string; rootAgentId: string };
@@ -75,7 +76,7 @@ export function protocolSha256(repository: string): string | null {
   if (cached?.key === key) return cached.sha;
   let fd: number | undefined;
   try {
-    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    fd = openNoFollow(path, constants.O_RDONLY | constants.O_NONBLOCK);
     const opened = fstatSync(fd, { bigint: true });
     if (!opened.isFile() || opened.size > 256n * 1024n
       || [opened.dev, opened.ino, opened.mtimeNs, opened.ctimeNs, opened.size].join(':') !== key) throw new Error('protocol changed');

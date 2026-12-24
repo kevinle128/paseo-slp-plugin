@@ -1,3 +1,4 @@
+import { windowsInvocation } from "../shared/runtime/windows-command.mjs";
 import { supportsNodeVersion, SUPPORTED_NODE_RANGE } from "../shared/runtime/node-version.mjs";
 // §6: Node and family-binary resolution for the manager plugin.
 //
@@ -11,7 +12,8 @@ import { supportsNodeVersion, SUPPORTED_NODE_RANGE } from "../shared/runtime/nod
 // absolute existing executable outside the SLP runtime root and the managed
 // plugin checkout area (<daemon-home>/plugins).
 //
-// Windows is fail-closed (UNSUPPORTED_PLATFORM) per spec §6.
+// On Windows a PATH directory is searched for <name>.exe, then <name>.cmd, and only the
+// families that run there are probed; the others are unavailable.
 
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
@@ -28,7 +30,7 @@ import type {
   ResolvedNode,
 } from "../shared/contracts.ts";
 
-import { FAMILY_IDS, FAMILY_EXECUTABLE } from "../shared/runtime/families.ts";
+import { FAMILY_IDS, FAMILY_EXECUTABLE, platformFamilyIds } from "../shared/runtime/families.ts";
 import { ANTIGRAVITY_VERSION_REQUIREMENT, supportsAntigravityVersion } from "./antigravity/internal/catalog.ts";
 import { withProbeRoot, type StateRootConfig } from "./antigravity/internal/state-root.ts";
 import { supportsOpenCodeVersion, OPENCODE_VERSION_REQUIREMENT } from "../shared/runtime/opencode-version.mjs";
@@ -88,11 +90,13 @@ export interface ExecutableResolverDeps {
 
 const defaultRun: ProbeRunner = (file, args, options) =>
   new Promise(done => {
+    const invocation = windowsInvocation(process.platform, process.env.ComSpec, file, args);
     const child = execFile(
-      file,
-      args,
+      invocation.file,
+      invocation.args,
       {
         shell: false,
+        windowsVerbatimArguments: invocation.windowsVerbatimArguments,
         env: options.env,
         timeout: options.timeoutMs,
         maxBuffer: options.maxBuffer,
@@ -161,6 +165,7 @@ async function forbiddenPrefixes(request: ExecutableRequest): Promise<string[]> 
 }
 
 interface Ctx {
+  platform: string;
   env: NodeJS.ProcessEnv;
   run: ProbeRunner;
   forbidden: string[];
@@ -256,7 +261,7 @@ async function resolveNode(request: ExecutableRequest, ctx: Ctx): Promise<Resolv
     }
   }
   for (const dir of pathDirs(ctx.env)) {
-    const candidate = join(dir, "node");
+    const candidate = join(dir, ctx.platform === "win32" ? "node.exe" : "node");
     const real = await executableRealpath(candidate);
     if (real === null || rejectCandidate(real, ctx)) continue;
     try {
@@ -384,6 +389,10 @@ async function resolveBinary(
   ctx: Ctx,
 ): Promise<BinaryResolution> {
   const explicit = request.binaries?.[family];
+  if (!platformFamilyIds(ctx.platform).includes(family)) {
+    if (explicit === undefined) return UNAVAILABLE;
+    throw new OperationConflict("EXECUTABLE_UNAVAILABLE", `${family} is not supported on Windows. Omit binaries.${family}.`, { path: explicit });
+  }
   if (explicit !== undefined) {
     try {
       return await checkBinary(explicit, node, ctx, false, family);
@@ -399,8 +408,9 @@ async function resolveBinary(
   // Prefer the daemon's current PATH alias to migrate legacy receipts that
   // pinned a versioned realpath. Once recorded, the alias follows future
   // vendor updates without another SLP activation.
-  for (const dir of pathDirs(ctx.env)) {
-    const candidate = join(dir, FAMILY_EXECUTABLE[family]);
+  const name = FAMILY_EXECUTABLE[family];
+  const names = ctx.platform === "win32" ? [`${name}.exe`, `${name}.cmd`] : [name];
+  for (const candidate of pathDirs(ctx.env).flatMap(dir => names.map(file => join(dir, file)))) {
     const real = await executableRealpath(candidate);
     if (real === null || rejectBinary(real, node, ctx)) continue;
     try {
@@ -424,14 +434,9 @@ export function createExecutableResolver(deps: ExecutableResolverDeps = {}): Exe
   const platform = deps.platform ?? process.platform;
   return {
     async resolve(request: ExecutableRequest): Promise<ExecutableResolution> {
-      if (platform === "win32") {
-        throw new OperationConflict(
-          "UNSUPPORTED_PLATFORM",
-          "SLP managed launch is POSIX-only in v1; Windows activation is fail-closed (spec §6).",
-        );
-      }
       const env = deps.env ?? process.env;
       const ctx: Ctx = {
+        platform,
         env,
         run: deps.run ?? defaultRun,
         forbidden: await forbiddenPrefixes(request),

@@ -33,6 +33,7 @@ import {
 import { ProviderOverrideSchema } from '@getpaseo/protocol/provider-config';
 import { PinnedPersistedConfigSchema } from '../../plugin/server/config-transaction.ts';
 import { OperationConflict } from '../../plugin/shared/contracts.ts';
+import { modeMatches } from '../../plugin/server/runtime/filesystem.ts';
 
 export const FAMILIES = ['codex', 'pi', 'devin', 'claude', 'opencode', 'antigravity', 'cursor'];
 export const ROLES = ['supervisor', 'lead', 'peer'];
@@ -500,10 +501,10 @@ export function makeLaunchers(hooks = {}) {
       const manifest = JSON.parse(read.toString('utf8'));
       const files = manifest.launchers.map(entry => ({ path: join(directory, entry.id), sha256: entry.sha256, mode: entry.mode }));
       const dirSha = setSha(manifestSha, files);
-      if (dirSha !== directory.split('/').pop()) throw new OperationConflict('RUNTIME_INTEGRITY', `${directory} name does not match manifest digest`);
+      if (dirSha !== directory.split(/[\\/]/).pop()) throw new OperationConflict('RUNTIME_INTEGRITY', `${directory} name does not match manifest digest`);
       for (const f of files) {
         if (!existsSync(f.path) || sha256(readFileSync(f.path)) !== f.sha256) throw new OperationConflict('RUNTIME_INTEGRITY', `${f.path} missing or corrupted`);
-        if ((lstatSync(f.path).mode & 0o777) !== f.mode) throw new OperationConflict('RUNTIME_INTEGRITY', `${f.path} mode drifted`);
+        if (!modeMatches(lstatSync(f.path).mode & 0o777, f.mode)) throw new OperationConflict('RUNTIME_INTEGRITY', `${f.path} mode drifted`);
       }
       return { launchSetSha256: dirSha, launchManifestSha256: manifestSha, directory, files: files.map(({ path, sha256: s, mode }) => ({ path, sha256: s, mode })) };
     },

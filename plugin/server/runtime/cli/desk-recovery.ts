@@ -16,7 +16,7 @@ import type { RuntimeError } from './types.ts';
 // Operator CLI adapter. Explicit/resolved home is the operator authority;
 // the RPC provenance gate belongs to the plugin, not this single-shot command.
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { realpathSync } from '../filesystem.ts';
 import { userInfo } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { DESK_BRIDGE_REPO, repoKeyFor } from "../desk-paths.ts";

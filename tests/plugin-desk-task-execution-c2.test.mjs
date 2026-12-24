@@ -39,7 +39,7 @@ import { runScopeDeclare, runScopeTransition } from '../plugin/server/desk-scope
 import { snapshot } from '../plugin/server/runtime/cli/package.ts';
 
 
-import { GIT_ENV, git, world, mechanicalDispatch, mechanicalIntegration, evolveSource, REPO_KEY, NOW, uuid, fixtureCtx, coreDouble, fixtureDeps, fixtureLedger, fixtureNativeCreateRequest, fixtureHost, dispatchBase, bootstrapInput, reuseFixture, reuseInput, stageFixture, taskWithInjectedEffect, REAL_REPO, realMember, realDesk, taskSpec, realLifecycle, observeAndRuleTask, integrationRequest, fixtureCleanup, completeIntegration, scopeFor, assertRecoveryTargetFenced, correctionStaged, c2Staged, c2LandResolved, withoutBootstrapIo, pointerCleanupCut } from './helpers/task-execution-fixtures.mjs';
+import { GIT_ENV, WINDOWS, git, world, mechanicalDispatch, mechanicalIntegration, evolveSource, REPO_KEY, NOW, uuid, fixtureCtx, coreDouble, fixtureDeps, fixtureLedger, fixtureNativeCreateRequest, fixtureHost, dispatchBase, bootstrapInput, reuseFixture, reuseInput, stageFixture, taskWithInjectedEffect, REAL_REPO, realMember, realDesk, taskSpec, realLifecycle, observeAndRuleTask, integrationRequest, fixtureCleanup, completeIntegration, scopeFor, assertRecoveryTargetFenced, correctionStaged, c2Staged, c2LandResolved, withoutBootstrapIo, pointerCleanupCut } from './helpers/task-execution-fixtures.mjs';
 
 for(const basis of ['land-recovery','stage-only','issued-land'])test('C2 real Core finite continuation measures full '+basis+' request/row costs',async t=>{
   const {d,result,actionId}=await c2Staged(t);
@@ -96,7 +96,7 @@ for(const lost of [false,true])test('C2 partial stage deletion '+(lost?'with los
   const {d,result,actionId}=await c2LandResolved(t),row=latestTaskEntity(d.ledger(),actionId),plan=row.recoveryPlan;
   assert.equal((await runTaskIntegration(d.ctx,integrationRequest(d,result,'discharge','stage-cut-verify',actionId),d.deps)).discharged,false);
   const gitIo=d.deps.git,effect=d.deps.task.runTaskEffect,initial=d.ledger(),pointer=join(plan.stageDir,'.git');
-  const originalBytes=readFileSync(pointer),originalMode=lstatSync(pointer).mode&0o777;
+  const originalBytes=readFileSync(pointer),originalMode=WINDOWS?0o644:lstatSync(pointer).mode&0o777;
   const originalFs=d.deps.fs;let restores=0;
   d.deps.fs={...originalFs,writeFileExclusive:(path,bytes,mode)=>{
     restores++;assert.equal(path,pointer);assert.deepEqual(bytes,originalBytes);assert.equal(mode,originalMode);
@@ -481,7 +481,7 @@ test('C2 normal observed LAND needs no extra reconciliation before its three gra
 });
 
 
-for(const drift of ['survivor-bytes','survivor-mode','unexpected-path','unissued-backup-missing','target-head','source-result','forged-verification-ref','wrong-grant'])test('C2 issued partial stage permit does not authorize '+drift,async t=>{
+for(const drift of ['survivor-bytes','survivor-mode','unexpected-path','unissued-backup-missing','target-head','source-result','forged-verification-ref','wrong-grant'].filter(drift=>!WINDOWS||drift!=='survivor-mode'))test('C2 issued partial stage permit does not authorize '+drift,async t=>{
   const {d,result,actionId}=await c2LandResolved(t),plan=latestTaskEntity(d.ledger(),actionId).recoveryPlan;
   assert.equal((await runTaskIntegration(d.ctx,integrationRequest(d,result,'discharge','survivor-account',actionId),d.deps)).discharged,false);
   const gitIo=d.deps.git,fs=d.deps.fs;

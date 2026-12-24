@@ -1,6 +1,7 @@
 import type { Snapshot, SnapshotEntry } from './types.ts';
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
+import { lstatSync, readFileSync, readlinkSync, statSync } from 'node:fs';
+import { realpathSync } from '../filesystem.ts';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { hash, snapshot } from './package.ts';
 

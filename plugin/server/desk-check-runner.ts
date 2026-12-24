@@ -508,7 +508,7 @@ async function boundedExec(
       cwd: ctx.repository,
       env: {
         PATH: process.env.PATH ?? "",
-        HOME: process.env.HOME ?? "",
+        HOME: process.env.HOME ?? process.env.USERPROFILE ?? "",
         TMPDIR: process.env.TMPDIR ?? "/tmp",
       },
     });

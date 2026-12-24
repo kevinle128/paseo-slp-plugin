@@ -17,7 +17,7 @@
 // come from it. Nothing here writes files, mutates the receipt or holds
 // the manager mutation mutex.
 
-import { realpathSync } from "node:fs";
+import { realpathSync } from "./runtime/filesystem.ts";
 import {
   GetRuntimePinInput,
   GetRuntimePinOutput,

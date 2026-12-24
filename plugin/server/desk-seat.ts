@@ -15,7 +15,7 @@
 // failure emits exactly one bounded `console.warn` line with a
 // `DeskSeatDiagnostic` code — never the handle.
 import { randomBytes, randomUUID } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { realpathSync } from "./runtime/filesystem.ts";
 import { spawnSync } from "node:child_process";
 import { z } from "zod";
 import type {
@@ -26,7 +26,7 @@ import type {
 import type { AgentSessionConfig } from "@getpaseo/protocol/agent-types";
 import { canTransitionSeatBinding, WIRE_LIMITS, type DeskRejectionValue,
   type DeskTaskActionEntryValue, type DeskTaskAttemptEntryValue, type DeskTaskDeclarationEntryValue } from "../shared/enforcement.ts";
-import { Family, OperationConflict, Sha, Time } from "../shared/contracts.ts";
+import { Family, OperationConflict, Sha, Time, isAbsolutePath } from "../shared/contracts.ts";
 import { familyFromProviderId, ROLES, type FamilyId } from "../shared/runtime/families.ts";
 import {
   LEDGER_LIMITS,
@@ -66,7 +66,7 @@ const DeskSeatTaskCreateTicketContextSchema = z.object({
   config: z.object({
     provider: z.string().min(1).max(WIRE_LIMITS.providerLen),
     model: z.string().min(1).max(WIRE_LIMITS.providerLen).nullable(),
-    cwd: z.string().min(1).max(WIRE_LIMITS.createCwdLen).refine(isAbsolute),
+    cwd: z.string().min(1).max(WIRE_LIMITS.createCwdLen).refine(isAbsolutePath),
     modeId: z.string().min(1).max(WIRE_LIMITS.providerLen).nullable(),
     thinkingOptionId: z.string().min(1).max(WIRE_LIMITS.providerLen).nullable(),
     featureValues: z.record(z.string().min(1).max(256), z.unknown()).nullable(),
@@ -238,17 +238,13 @@ export interface DeskRepo {
 }
 export type DeskRepoResult = { ok: true; repo: DeskRepo } | { ok: false; diagnostic: DeskSeatDiagnostic };
 
-function isAbsolute(value: string): boolean {
-  return value.startsWith("/");
-}
-
 /** §4.2 — normalize the cwd, probe the git common dir with a bounded
  *  spawnSync, and classify every failure with exactly one code. */
 function resolveDeskRepo(
   cwd: unknown,
   io: { realpath: (path: string) => string; spawnGit: (cwdReal: string) => ReturnType<typeof spawnSync> },
 ): DeskRepoResult {
-  if (typeof cwd !== "string" || cwd.length === 0 || !isAbsolute(cwd)) return { ok: false, diagnostic: "no-cwd" };
+  if (typeof cwd !== "string" || cwd.length === 0 || !isAbsolutePath(cwd)) return { ok: false, diagnostic: "no-cwd" };
   let cwdReal: string;
   try {
     cwdReal = io.realpath(cwd);

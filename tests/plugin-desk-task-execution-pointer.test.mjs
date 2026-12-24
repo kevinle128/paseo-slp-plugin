@@ -39,9 +39,9 @@ import { runScopeDeclare, runScopeTransition } from '../plugin/server/desk-scope
 import { snapshot } from '../plugin/server/runtime/cli/package.ts';
 
 
-import { GIT_ENV, git, world, mechanicalDispatch, mechanicalIntegration, evolveSource, REPO_KEY, NOW, uuid, fixtureCtx, coreDouble, fixtureDeps, fixtureLedger, fixtureNativeCreateRequest, fixtureHost, dispatchBase, bootstrapInput, reuseFixture, reuseInput, stageFixture, taskWithInjectedEffect, REAL_REPO, realMember, realDesk, taskSpec, realLifecycle, observeAndRuleTask, integrationRequest, fixtureCleanup, completeIntegration, scopeFor, assertRecoveryTargetFenced, correctionStaged, c2Staged, c2LandResolved, withoutBootstrapIo, pointerCleanupCut } from './helpers/task-execution-fixtures.mjs';
+import { GIT_ENV, WINDOWS, git, world, mechanicalDispatch, mechanicalIntegration, evolveSource, REPO_KEY, NOW, uuid, fixtureCtx, coreDouble, fixtureDeps, fixtureLedger, fixtureNativeCreateRequest, fixtureHost, dispatchBase, bootstrapInput, reuseFixture, reuseInput, stageFixture, taskWithInjectedEffect, REAL_REPO, realMember, realDesk, taskSpec, realLifecycle, observeAndRuleTask, integrationRequest, fixtureCleanup, completeIntegration, scopeFor, assertRecoveryTargetFenced, correctionStaged, c2Staged, c2LandResolved, withoutBootstrapIo, pointerCleanupCut } from './helpers/task-execution-fixtures.mjs';
 
-for(const fault of ['missing-before-first-permit','locked-admin','foreign-admin-pointer','symlink','directory','survivor-mode','escaped-resource'])
+for(const fault of ['missing-before-first-permit','locked-admin','foreign-admin-pointer','symlink','directory','survivor-mode','escaped-resource'].filter(fault=>!WINDOWS||!fault.endsWith('-mode')))
   test('C2 pointer preflight refuses '+fault+' before destructive ISSUE',async t=>{
     const {d,result,actionId}=await c2LandResolved(t),row=latestTaskEntity(d.ledger(),actionId),plan=row.recoveryPlan;
     assert.equal((await runTaskIntegration(d.ctx,integrationRequest(d,result,'discharge','pointer-preflight-account',actionId),d.deps)).discharged,false);
@@ -66,7 +66,7 @@ for(const fault of ['missing-before-first-permit','locked-admin','foreign-admin-
   });
 
 
-for(const fault of ['source-after-issue','target-after-issue','survivor-after-issue','locked-after-issue','leaf-after-issue','race-file','race-dangling-link','wrong-written-bytes','wrong-written-size','wrong-written-mode','helper-unavailable','unsupported-original-format'])
+for(const fault of ['source-after-issue','target-after-issue','survivor-after-issue','locked-after-issue','leaf-after-issue','race-file','race-dangling-link','wrong-written-bytes','wrong-written-size','wrong-written-mode','helper-unavailable','unsupported-original-format'].filter(fault=>!WINDOWS||!fault.endsWith('-mode')))
   test('C2 pointer restoration retains obligations for '+fault,async t=>{
     const {d,result,actionId,plan,pointer,original,mode,fs,gitIo}=await pointerCleanupCut(t,{relativePointer:fault==='unsupported-original-format'});
     let restores=0,removes=0;const effect=d.deps.task.runTaskEffect;

@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { basename, delimiter, join } from 'node:path';
 import { createExecutableResolver, RUNTIME_CONTROL_ENV_KEYS } from '../plugin/server/executables.ts';
 import { createLauncherBuilder } from '../plugin/server/launchers.ts';
+import { desiredProviderEntries } from '../plugin/server/config-transaction.ts';
 import { identity, install } from '../plugin/server/runtime/cli/package.ts';
 import { roleInstructions, roleDelivery } from '../plugin/server/runtime/cli/role-bundle.ts';
 import { acpRolePrompt, claudeRolePrompt, injectRole, piRoleArgs } from '../plugin/server/runtime/cli/role-transport.ts';
@@ -461,11 +462,22 @@ test('resolver: explicit invalid family binary is a conflict, not silent unavail
 });
 
 
-test('resolver: win32 is fail-closed UNSUPPORTED_PLATFORM', async t => {
+test('resolver: win32 prefers .exe, then .cmd, and never the extensionless npm file', async t => {
   const { request } = resolveDeps(t);
-  const resolver = createExecutableResolver({ platform: 'win32', env: { PATH: '' } });
-  await assert.rejects(resolver.resolve(request), error => {
-    assert.equal(error.code, 'UNSUPPORTED_PLATFORM');
+  const [both, npm] = [tmp(t), tmp(t)];
+  const paths = { node: join(both, 'node.exe'), exe: join(both, 'claude.exe'), cmd: join(npm, 'codex.cmd') };
+  for (const path of [...Object.values(paths), join(both, 'claude.cmd'), join(npm, 'codex'), join(npm, 'pi.exe')]) mkExe(path);
+  const { run, calls } = fakeRun({ [paths.node]: nodeOk.handle, [paths.exe]: versionOut('2.0.0'), [paths.cmd]: versionOut('codex 1.0') });
+  const resolver = createExecutableResolver({ platform: 'win32', run, env: { PATH: [both, npm].join(delimiter) } });
+  const { node, binaries } = await resolver.resolve(request);
+  assert.equal(node.path, paths.node);
+  assert.deepEqual(binaries.claude, { available: true, path: paths.exe, version: '2.0.0' });
+  assert.deepEqual(binaries.codex, { available: true, path: paths.cmd, version: 'codex 1.0' });
+  for (const family of ['pi', 'devin', 'opencode', 'antigravity', 'cursor']) assert.equal(binaries[family].available, false);
+  assert.deepEqual(calls.map(call => call.file).sort(), Object.values(paths).sort());
+  await assert.rejects(resolver.resolve({ ...request, binaries: { pi: join(npm, 'pi.exe') } }), error => {
+    assert.equal(error.code, 'EXECUTABLE_UNAVAILABLE');
+    assert.match(error.message, /pi is not supported on Windows/);
     return true;
   });
 });
@@ -913,25 +925,35 @@ test('launchers: verify rejects symlinked set dir, symlinked ancestors, wrong-id
   });
 });
 
-test('launchers: publish is fail-closed on win32', async t => {
+test('launchers: a win32 set holds node modules for Codex and Claude only', async t => {
   const f = await fixtureRuntime(t);
   const win = createLauncherBuilder({ platform: 'win32' });
-  await assert.rejects(
-    win.publish({
-      daemonHome: f.home,
-      stableRoot: f.stableRoot,
-      operationId: 'op-win',
-      candidate: { sha256: f.sha, runtimePath: f.candidate },
-      node: f.node,
-      binaries: f.binaries,
-    }),
-    error => {
-      assert.equal(error.code, 'UNSUPPORTED_PLATFORM');
-      return true;
-    },
-  );
-  await assert.rejects(win.verify(f.set.directory), error => {
-    assert.equal(error.code, 'UNSUPPORTED_PLATFORM');
+  const request = {
+    daemonHome: f.home, stableRoot: f.stableRoot, operationId: 'op-win',
+    candidate: { sha256: f.sha, runtimePath: f.candidate }, node: f.node, binaries: f.binaries,
+  };
+  const set = await win.publish(request);
+  assert.deepEqual(set.files.map(file => basename(file.path)).sort(),
+    ['codex', 'claude'].flatMap(family => ROLES.map(role => `slp-${family}-${role}.mjs`)).sort());
+  assert.equal((await win.publish({ ...request, operationId: 'op-win-2' })).launchSetSha256, set.launchSetSha256);
+
+  const entries = desiredProviderEntries(set, { node: f.node, binaries: f.binaries }, f.candidate, f.home);
+  assert.deepEqual(Object.keys(entries).sort(), set.files.map(file => basename(file.path, '.mjs')).sort());
+  const launcher = join(set.directory, 'slp-claude-lead.mjs');
+  assert.deepEqual(entries['slp-claude-lead'].command, [f.node.path, launcher]);
+
+  // The host's bare version probe drops the provider env; the module must still find the binary.
+  if (process.platform !== 'win32') {
+    const probe = spawnSync(f.node.path, [launcher, '--version'], { env: { PATH: process.env.PATH }, encoding: 'utf8' });
+    assert.equal(probe.stdout, 'claude 9.9.9-fake\n', probe.stderr);
+    const seat = spawnSync(f.node.path, [launcher, 'x'], { env: { PATH: process.env.PATH, PASEO_AGENT_ID: 'a' }, encoding: 'utf8' });
+    assert.equal(seat.status, 1);
+    assert.match(seat.stderr, /without live SLP hook grant/);
+  }
+
+  appendFileSync(launcher, '\n');
+  await assert.rejects(win.verify(set.directory), error => {
+    assert.equal(error.code, 'RUNTIME_INTEGRITY');
     return true;
   });
 });

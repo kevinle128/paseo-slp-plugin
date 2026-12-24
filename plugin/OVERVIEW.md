@@ -57,7 +57,7 @@ See the [README](https://github.com/duongvm57/paseo-slp-plugin#readme) for the f
 ## Data, filesystem, subprocess and network access
 
 - **Paseo configuration:** activation patches Paseo's `config.json` to add the providers and profiles and to enable MCP injection. Deactivating removes them.
-- **Plugin state:** the plugin keeps its runtime files, journal and settings under `<daemonHome>/slp-runtime/`, including the shared Peer pool. Jev keys are stored there in files with 0600 permissions.
+- **Plugin state:** the plugin keeps its runtime files, journal and settings under `<daemonHome>/slp-runtime/`, including the shared Peer pool. Jev keys are stored there in files with 0600 permissions. Windows has no such permissions: the files are as private as the folder that holds the daemon home, normally your user profile.
 - **Temporary files:** Antigravity sessions use private directories under the host's temporary directory for MCP customization and attached images, removed when the session closes, including failed opens. MCP endpoints and credentials travel in the current process environment rather than those customization files. The adapter does not edit shared Antigravity configuration or workspace customization files.
 - **Repository files:** the plugin reads `.paseo-slp/` files in repositories you onboard. It does not write your repository's routing catalog. Desk records are not stored in your repository. They live in a folder per repository inside the plugin's runtime state directory. Task integration applies a bounded change to a target repository only when the Lead invokes it, and uses Git worktrees for isolated placement.
 - **Subprocesses:** the plugin finds Node and the provider CLIs on the daemon's `PATH` and runs short version probes against them. It runs Git when a Lead dispatches or integrates a task. A desk check can run only one of three fixed classes: a ledger integrity check, the repository's generated-payload check, or `git rev-parse HEAD`, run in the candidate's checkout. It also runs the bundled offline `slp.mjs` helper for launch validation. Paseo requests each seat; for Antigravity, this plugin's provider runs `agy` for version/model discovery and sessions, plus Node relays and the session's configured stdio MCP commands.
@@ -67,7 +67,7 @@ See the [README](https://github.com/duongvm57/paseo-slp-plugin#readme) for the f
 ## Requirements
 
 - Paseo daemon and app 0.11.0 or later (minimum supported host, not the pinned SDK version), with plugins enabled and MCP enabled.
-- A Linux or macOS daemon host. Windows is not supported.
+- A Linux, macOS or Windows daemon host. On Windows only Claude Code and Codex seats run; the other providers are reported as unavailable.
 - Node.js 22.18 or later in the 22 line, or Node.js 23.6 or later, for native TypeScript.
 - The CLI of each provider family you use, signed in on the daemon host.
 - Antigravity requires agy 1.4.4 or newer and this manager plugin; the standalone installer does not register its providers.

@@ -11,7 +11,7 @@ import {
   readlinkSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import {
   adapterPaths, applyDeltaToTarget, backupDeltaPaths, computeDelta,
@@ -37,10 +37,14 @@ import { canonicalSha256 } from '../plugin/server/config-view.ts';
 import { fileURLToPath } from 'node:url';
 import { runAssignmentRegister, runHandbackSubmit } from '../plugin/server/desk-handback.ts';
 import { runScopeDeclare, runScopeTransition } from '../plugin/server/desk-scope.ts';
+import { entryMode } from '../plugin/server/runtime/filesystem.ts';
 import { snapshot } from '../plugin/server/runtime/cli/package.ts';
 
 
-import { GIT_ENV, git, world, mechanicalDispatch, mechanicalIntegration, evolveSource, REPO_KEY, NOW, uuid, fixtureCtx, coreDouble, fixtureDeps, fixtureLedger, fixtureNativeCreateRequest, fixtureHost, dispatchBase, bootstrapInput, reuseFixture, reuseInput, stageFixture, taskWithInjectedEffect, REAL_REPO, realMember, realDesk, taskSpec, realLifecycle, observeAndRuleTask, integrationRequest, fixtureCleanup, completeIntegration, scopeFor, assertRecoveryTargetFenced, correctionStaged, c2Staged, c2LandResolved, withoutBootstrapIo, pointerCleanupCut } from './helpers/task-execution-fixtures.mjs';
+import { GIT_ENV, WINDOWS, git, world, mechanicalDispatch, mechanicalIntegration, evolveSource, REPO_KEY, NOW, uuid, fixtureCtx, coreDouble, fixtureDeps, fixtureLedger, fixtureNativeCreateRequest, fixtureHost, dispatchBase, bootstrapInput, reuseFixture, reuseInput, stageFixture, taskWithInjectedEffect, REAL_REPO, realMember, realDesk, taskSpec, realLifecycle, observeAndRuleTask, integrationRequest, fixtureCleanup, completeIntegration, scopeFor, assertRecoveryTargetFenced, correctionStaged, c2Staged, c2LandResolved, withoutBootstrapIo, pointerCleanupCut } from './helpers/task-execution-fixtures.mjs';
+
+// Windows keeps no executable bit.
+const EXECUTABLE = WINDOWS ? 0o644 : 0o755;
 
 test('isolated placement materializes a real worktree at the pinned base', async t => {
   const w = world(t);
@@ -79,7 +83,7 @@ test('delta is BASE→RESULT and preserves modes, deletions and symlinks', async
   const result = await w.measure(placed.cwd);
   const delta = computeDelta(base, result);
   const paths = new Set(delta.changedPaths);
-  for (const p of ['changed.txt', 'added.txt', 'deleted.txt', 'script.sh', 'link.txt']) {
+  for (const p of ['changed.txt', 'added.txt', 'deleted.txt', 'link.txt', ...(WINDOWS ? [] : ['script.sh'])]) {
     assert.ok(paths.has(p), `expected ${p} in delta, got ${[...paths]}`);
   }
   assert.ok(!paths.has('kept.txt'));
@@ -88,8 +92,8 @@ test('delta is BASE→RESULT and preserves modes, deletions and symlinks', async
   const link = delta.entries.find(e => e.path === 'link.txt');
   assert.equal(link.op, 'modify');
   assert.equal(link.kind, 'symlink');
-  const mode = delta.entries.find(e => e.path === 'script.sh');
-  assert.equal(mode.mode, 0o644);
+  // script.sh only loses its executable bit.
+  if (!WINDOWS) assert.equal(delta.entries.find(e => e.path === 'script.sh').mode, 0o644);
 });
 
 
@@ -122,7 +126,7 @@ test('three-way: clean apply, dirty-target conflict, equal-result noop', async t
   // (a) Clean target — everything applies.
   const clean = threeWay(base, result, base, delta);
   assert.equal(clean.conflicts.length, 0);
-  assert.equal(clean.apply.length, 5);
+  assert.equal(clean.apply.length, WINDOWS ? 4 : 5);
   assert.equal(clean.noop.length, 0);
 
   // (b) Target diverged on the same path — conflict, both sides kept.
@@ -134,7 +138,7 @@ test('three-way: clean apply, dirty-target conflict, equal-result noop', async t
   const plan = threeWay(base, result, diverged, delta);
   const conflictPaths = plan.conflicts.map(c => c.path);
   assert.deepEqual(conflictPaths, ['changed.txt']);
-  assert.equal(plan.apply.length, 4);
+  assert.equal(plan.apply.length, WINDOWS ? 3 : 4);
   // Target's own write is preserved in the fresh measure.
   assert.equal(readFileSync(join(targetRepo, 'changed.txt'), 'utf8'), 'target-won\n');
 
@@ -147,7 +151,7 @@ test('three-way: clean apply, dirty-target conflict, equal-result noop', async t
   const planEq = threeWay(base, result, equal, delta);
   assert.equal(planEq.conflicts.length, 0);
   assert.equal(planEq.apply.length, 0);
-  assert.equal(planEq.noop.length, 5);
+  assert.equal(planEq.noop.length, WINDOWS ? 4 : 5);
 });
 
 
@@ -197,12 +201,12 @@ test('stage → verify → backup → apply → restore round-trips a real targe
   const applied = applyDeltaToTarget({
     fs: w.fs, targetRoot: target, sourceRoot: placed.cwd, apply: plan.apply,
   });
-  assert.equal(applied.applied.length, 5);
+  assert.equal(applied.applied.length, WINDOWS ? 4 : 5);
   const finalMeasure = await w.measure(target);
   const finalCheck = stageMatches(finalMeasure, expected);
   assert.equal(finalCheck.ok, true, JSON.stringify(finalCheck.mismatches));
   assert.equal(readFileSync(join(target, 'prior-work.txt'), 'utf8'), 'mine\n');
-  assert.equal((lstatSync(join(target, 'script.sh')).mode & 0o777), 0o644);
+  assert.equal(entryMode(lstatSync(join(target, 'script.sh'))), 0o644);
   assert.equal(readlinkSync(join(target, 'link.txt')), 'changed.txt');
   assert.equal(lstatSync(join(target, 'deleted.txt'), { throwIfNoEntry: false }), undefined);
   // Backups preserved until explicit discharge — never auto-deleted.
@@ -214,7 +218,7 @@ test('stage → verify → backup → apply → restore round-trips a real targe
   const restored = await w.measure(target);
   const restoredCheck = stageMatches(restored, expectedStageMap(targetMeasure, { digest: '', changedPaths: [], entries: [] }));
   assert.equal(readFileSync(join(target, 'changed.txt'), 'utf8'), 'before\n');
-  assert.equal((lstatSync(join(target, 'script.sh')).mode & 0o777), 0o755);
+  assert.equal(entryMode(lstatSync(join(target, 'script.sh'))), EXECUTABLE);
   assert.equal(readlinkSync(join(target, 'link.txt')), 'kept.txt');
   assert.ok(lstatSync(join(target, 'deleted.txt')).isFile());
   assert.equal(restoredCheck.ok, true, JSON.stringify(restoredCheck.mismatches));
@@ -302,7 +306,7 @@ test('Git reference maps retain binary bytes and executable class without dirty 
   assert.equal(measured.root,realpathSync(w.repo));
   assert.equal(measured.reference.modeSemantics,'git-tree-executable-class');
   assert.equal(measured.entries.find(e=>e.path==='binary.bin').sha256,sha256Hex(bytes));
-  assert.equal(measured.entries.find(e=>e.path==='script.sh').mode,0o755);
+  assert.equal(measured.entries.find(e=>e.path==='script.sh').mode,EXECUTABLE);
   assert.equal(measured.reference.mapSha256,measureMapSha256(measured));
   assert.notEqual(measured.sha256,(await w.measure(w.repo)).sha256);
 });
@@ -472,7 +476,7 @@ test('bootstrap isolated: materializes desk worktree and measures BASE', async t
   const createIntent = core.calls.find(c => c.operation === 'intent' && c.actionKind === 'create');
   assert.ok(createIntent.body.resourceIntents.includes('worktree-remove'));
   // The BASE measure artifact landed under the attempt scope for stage.
-  const artifact = join(placedDir.replace(/\/placements\/att-1$/, ''), 'attempts', 'att-1', 'base.measure.json');
+  const artifact = join(dirname(dirname(placedDir)), 'attempts', 'att-1', 'base.measure.json');
   const artifactBytes = readFileSync(artifact);
   assert.ok(artifactBytes.toString().includes('"sha256"'));
   // The durable sourceBase pin binds the persisted BYTES, not the
@@ -1400,7 +1404,7 @@ test('real Core: cleanup failure retains proof and replay never retries removal'
 
 test('real Core: final mismatch is held with no landed pin and retained backup', t=>realLifecycle(t,{finalMismatch:true}));
 
-test('real Core: nondefault umask materialization holds modes with zero create/send', t=>realLifecycle(t,{nonDefaultUmask:true}));
+test('real Core: nondefault umask materialization holds modes with zero create/send', { skip: WINDOWS }, t=>realLifecycle(t,{nonDefaultUmask:true}));
 
 
 test('real Core: lost create acknowledgment retains uncertainty and replay never creates twice', async t => {
