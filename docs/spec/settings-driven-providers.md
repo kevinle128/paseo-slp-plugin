@@ -63,7 +63,10 @@ agent is archived removes the old provider.
 Configuration planning, journal identity, recovery and semantic restoration
 belong to `config-view.ts`, `config-transaction.ts`, `journal.ts` and
 `manager.ts`. `profiles` and `initialProfileFamily` RPC inputs remain supported
-for scripted use. Opening or reloading the UI never activates anything.
+for scripted use. A host with no binding is never activated without a person. A
+host with an `ACTIVE` binding on another candidate is rebound by the server on
+the first connected call, without `profiles` or path overrides
+(`plugin/server/runtime-follow.ts`).
 
 ## Create hook and session-open grant
 

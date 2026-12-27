@@ -22,7 +22,10 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { registerHooks } from 'node:module';
-import { loadHostModule } from './helpers/plugin-doubles.mjs';
+import {
+  activateInput, loadHostModule, makeBinaries, makeDaemon, makeDeps, makeHome, readReceipt, targetOf, waitTerminal,
+} from './helpers/plugin-doubles.mjs';
+import { createManager } from '../plugin/server/manager.ts';
 import { CatalogModel, CatalogOutput } from '../plugin/shared/contracts.ts';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -438,6 +441,55 @@ test('turn_started stashes the SDK for Desk without the optional observer and cl
   assert.equal(unregistered.filter(name => name === 'agent.turn_started').length, 1, 'cleanup unregisters the independent SDK stash hook');
   assert.equal(deskProbe.stopCalls, 1);
 });
+
+// Each path gets its own stale host: the first update would mask the second.
+for (const [name, call] of [
+  ['the supervision status RPC', (wired, paseo) => wired.handlers.get('get-supervision-status')({ schemaVersion: 2 }, { paseo })],
+  ['the agent.create hook', async (wired, paseo) => {
+    const input = { request: { config: { provider: 'custom-tool', cwd: wired.home }, env: {} } };
+    for (const hook of wired.createHooks) await hook(input, { paseo });
+  }],
+]) {
+  test(`${name} starts the runtime update and returns while it is still open`, async t => {
+    const contribute = await importContribute(t);
+    const home = makeHome(t);
+    const daemon = await makeDaemon(t, home);
+    const deps = makeDeps({ execOpts: { binaries: makeBinaries(t) } });
+    const old = createManager(deps);
+    const first = 'aaaaaaaa-0000-4000-8000-000000000001';
+    await old.activate(activateInput(home, deps.payload, first), daemon);
+    await waitTerminal(old, home, first, daemon);
+    const previousHome = process.env.PASEO_HOME;
+    process.env.PASEO_HOME = home;
+    t.after(() => {
+      if (previousHome === undefined) delete process.env.PASEO_HOME;
+      else process.env.PASEO_HOME = previousHome;
+    });
+    const wired = { home, handlers: new Map(), createHooks: [] };
+    const cleanup = contribute({
+      registerProvider() {},
+      handle(contract, handler) { wired.handlers.set(contract.name, handler); },
+      before(event, handler) { if (event === 'agent.create') wired.createHooks.push(handler); return () => {}; },
+      on() { return () => {}; },
+    });
+    t.after(() => cleanup());
+    let reached = false;
+    const paseo = {
+      agents: { list: async () => ({ entries: [], pageInfo: { hasMore: false, nextCursor: null } }) },
+      config: { get: () => { reached = true; return new Promise(() => {}); }, patch: () => new Promise(() => {}) },
+    };
+    await call(wired, paseo);
+    const deadline = Date.now() + 20_000;
+    while (!reached) {
+      const last = readReceipt(home).operations.at(-1);
+      assert.ok(last.outcome === 'pending' || last.operationId === first, `update ended early: ${JSON.stringify(last.conflicts)}`);
+      assert.ok(Date.now() < deadline, 'no update started');
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(readReceipt(home).operations.length, 2);
+    assert.equal(readReceipt(home).operations.at(-1).outcome, 'pending');
+  });
+}
 
 // ---------------------------------------------------------------------------
 // (b2) the catalog RPC maps real model descriptors — thinking options included

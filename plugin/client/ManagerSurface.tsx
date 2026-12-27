@@ -1,7 +1,8 @@
 // Management surface for the paseo-slp plugin (spec §2, §10).
 // PluginScreenProps carry host.id/host.label only — the daemon home is
 // administrator input, never a prop. Profiles Save explicitly chains save then activation; opening the UI
-// never activates; runtime starts require the two §4 authority acknowledgments. Status is
+// starts no activation itself (the server moves an existing binding to the packaged
+// runtime, server/runtime-follow.ts); manual starts require the two §4 authority acknowledgments. Status is
 // fetched on demand, then polled every second only while an operation pends.
 //
 // Overview presents runtime identity and configuration summaries. Sections

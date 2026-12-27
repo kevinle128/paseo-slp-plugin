@@ -130,8 +130,13 @@ in the screen URL; target paths and authority acknowledgments stay in the form.
 A draft is not a saved configuration. **Save profiles** saves the choices and then
 applies them after a successful save on the same target. The existing configuration
 window and daemon-home confirmations appear on demand; no separate Apply press is
-needed. Opening the UI or reloading the plugin never activates. Initial activation,
-runtime updates and recovery remain in **Maintenance → Runtime setup**. Pool saves take effect at the next formation read. Drafts survive section
+needed. Initial activation and recovery remain in **Maintenance → Runtime setup**.
+A host that already has an `ACTIVE` binding updates by itself: after a plugin
+update, the first connected call (an open app or a new agent) rebinds it to the
+packaged runtime and keeps role routing, profile preferences and foreign keys.
+If the update fails, the old binding stays in use, Paseo sends one notification
+with the reason, and **Update SLP runtime** in Runtime setup remains available.
+An interrupted update needs reconciliation. Pool saves take effect at the next formation read. Drafts survive section
 changes and reset when you change host or daemon home. Changing target does not
 cancel server operations: keep the displayed operation ID for inspection and
 recovery. Maintenance contains executable overrides, reconciliation and

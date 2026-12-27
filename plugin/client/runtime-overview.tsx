@@ -48,7 +48,7 @@ export function RuntimeIdentity({ colors, statusView, home }: {
       <Badge colors={colors} label={!statusView ? "Awaiting inspection" : !binding ? "Not bound" : same ? "Candidate matches binding" : "Runtime differs from this plugin"}
         tone={!binding ? "neutral" : same ? "good" : "draft"} />
       {binding && !same ? <Text style={[styles.mutedSmall, { color: colors.foregroundMuted }]}>
-        Choose Update SLP runtime to use the runtime packaged with this plugin. Reloading the UI does not change the active binding.
+        The runtime updates by itself after a plugin update. If this difference stays, choose Update SLP runtime.
       </Text> : null}
       <KV colors={colors} label="Last binding verification" value={statusView ? statusView.verifiedAt ?? "Not yet verified" : "Awaiting inspection"} />
     <Text style={[styles.mutedSmall, { color: colors.foregroundMuted }]}>

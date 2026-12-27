@@ -124,8 +124,8 @@ test('binding identity distinguishes mismatch, missing read, unbound and verific
   const renderer = await render(t, mod.RuntimeIdentity, { colors, statusView: runtime(), home: '/typed' });
   const text = () => JSON.stringify(renderer.toJSON());
   assert.match(text(), /Runtime differs from this plugin/);
-  assert.match(text(), /Choose Update SLP runtime/);
-  assert.match(text(), /Reloading the UI does not change the active binding/);
+  assert.match(text(), /updates by itself after a plugin update/);
+  assert.match(text(), /choose Update SLP runtime/);
   assert.match(text(), /Not yet verified/);
   assert.ok(text().includes(A) && text().includes(B));
   assert.ok(text().includes('/canonical/a'));
@@ -135,7 +135,7 @@ test('binding identity distinguishes mismatch, missing read, unbound and verific
   assert.match(text(), /No active binding/);
   assert.match(text(), /2026-10-11T04:00:00Z/);
   assert.doesNotMatch(text(), /Runtime differs from this plugin/);
-  assert.doesNotMatch(text(), /Choose Update SLP runtime/);
+  assert.doesNotMatch(text(), /choose Update SLP runtime/);
   await act(async () => renderer.update(React.createElement(mod.RuntimeIdentity, { colors, statusView: null, home: '/typed' })));
   assert.match(text(), /Awaiting inspection/);
   assert.doesNotMatch(text(), /No active binding|Not yet verified/);
