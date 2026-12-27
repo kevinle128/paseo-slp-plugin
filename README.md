@@ -261,7 +261,7 @@ paseo plugin update paseo-slp --ref <tag>   # pinned: choose the new ref explici
 paseo plugin reload paseo-slp               # directory install: after the checkout changes
 ```
 
-After an update or reload, open the SLP manager and run **Update SLP runtime** when it offers the new runtime.
+After an update or reload, the runtime of a host that is already activated updates by itself. Run **Update SLP runtime** only if the SLP manager still shows a different runtime or Paseo reports a failed update.
 Running sessions keep their existing process and role instructions; new launches use the new
 binding. Managed session opens still require the plugin to be running.
 
@@ -271,8 +271,8 @@ profiles and keeps the runtime files for sessions still running), then run
 
 ### Migrating from 0.6.0 or earlier
 
-With no agents running, use the update/reload command above, then open **SLP → Inspect**
-and run **Update SLP runtime**. Saved role preferences and the shared Peer pool are preserved.
+With no agents running, use the update/reload command above, then open **SLP → Inspect**.
+An activated host updates its runtime by itself. Saved role preferences and the shared Peer pool are preserved.
 No reinstall or manual state migration is normally needed.
 
 Check these only if they apply to your installation:

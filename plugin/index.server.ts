@@ -10,9 +10,10 @@ import { join, resolve } from "node:path";
 import { activate, reconcile, deactivate, status, localTarget, catalog, setLanguage, getRoleRouting, setRoleRouting, getPeerPool, setPeerPool, getJev, setJev, setJevKey, testJev } from "./shared/contracts.ts";
 import { disableSupervisionNotifications, getSupervision, getSupervisionStatus, setSupervision } from "./shared/supervision.ts";
 import { enforcementStatus, enforcementRecoverLock, enforcementRuntimePin } from "./shared/enforcement.ts";
-import type { Manager } from "./shared/contracts.ts";
+import type { ConnectedDaemon, Manager } from "./shared/contracts.ts";
 import { loadCatalog } from "./server/provider-catalog.ts";
 import { createManager } from "./server/manager.ts";
+import { createRuntimeFollow, type Notify } from "./server/runtime-follow.ts";
 import { createJev } from "./server/jev.ts";
 import { createStateStore } from "./server/state-store.ts";
 import { createSupervisionState } from "./server/supervision/state.ts";
@@ -46,13 +47,25 @@ export default function contribute(server: Parameters<PluginServerContribution>[
   // registered native definition whose configured command is the sentinel gate.
   for (const role of ROLES) server.registerProvider(createAntigravityProvider(`slp-antigravity-${role}`, `SLP Antigravity ${role}`));
   let taskApi: (TaskHostApi & TaskRuntimeApi & FormationWorkspaceApi) | null = null;
-  const noteTaskApi = (paseo: (TaskHostApi & TaskRuntimeApi & FormationWorkspaceApi) | undefined) => { if (paseo !== undefined) taskApi = paseo; };
+  const noteTaskApi = (paseo: (TaskHostApi & TaskRuntimeApi & FormationWorkspaceApi & ConnectedDaemon) | undefined) => {
+    if (paseo !== undefined) taskApi = paseo;
+    runtimeFollow.note(paseo);
+  };
   const materializer = createMaterializer(embeddedPayload);
   const manager: Manager = createManager({
     payload: embeddedPayload,
     materializer,
     executables: createExecutableResolver(),
     launchers: createLauncherBuilder(),
+  });
+  const journal = createJournal();
+  // Hosts before the notification API have no such field.
+  const { notifications } = server as { notifications?: { send: Notify } };
+  const runtimeFollow = createRuntimeFollow({
+    journal,
+    manager,
+    candidateSha256: embeddedPayload.candidate.sha256,
+    ...(notifications === undefined ? {} : { notify: input => notifications.send(input) }),
   });
   server.handle(activate, (input, { paseo }) => manager.activate(input, paseo));
   server.handle(reconcile, (input, { paseo }) => manager.reconcile(input, paseo));
@@ -114,7 +127,12 @@ export default function contribute(server: Parameters<PluginServerContribution>[
   });
   server.handle(getSupervision, input => supervision.getSupervision(input));
   server.handle(setSupervision, (input, { paseo }) => supervision.setSupervision(input, paseo));
-  server.handle(getSupervisionStatus, input => supervision.getStatus(input));
+  // The app calls this at client load and then on a timer, so an open app
+  // brings a connected API soon after a plugin update.
+  server.handle(getSupervisionStatus, (input, { paseo }) => {
+    runtimeFollow.note(paseo);
+    return supervision.getStatus(input);
+  });
   server.handle(disableSupervisionNotifications, (input, { paseo }) => supervision.disableNotifications(input, paseo));
   // Phase 2 (settings-driven-providers.md): the hook-family thin aliases
   // need the two halves the sentinel gate cannot supply — role-bundle
@@ -122,7 +140,6 @@ export default function contribute(server: Parameters<PluginServerContribution>[
   // read the binding lazily per call, so a later activation or rebind is
   // picked up without re-registering; failures propagate to the host, which
   // is what makes the managed path fail closed during a hook gap.
-  const journal = createJournal();
   // Enforcement desk (P0 + P2-e projection): read-only capability rows plus
   // the membership projection over the verified home's repo ledgers — no
   // provider-policy or per-agent model projection, no mutation; the desk

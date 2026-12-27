@@ -254,7 +254,7 @@ paseo plugin update paseo-slp --ref <tag>   # bản đã ghim: chọn ref mới 
 paseo plugin reload paseo-slp               # cài từ thư mục: sau khi checkout thay đổi
 ```
 
-Sau khi update hoặc reload, mở SLP manager và chạy **Update SLP runtime** khi nó hiển thị runtime mới.
+Sau khi update hoặc reload, runtime của máy đã activate sẽ tự cập nhật. Chỉ chạy **Update SLP runtime** khi SLP manager vẫn hiển thị runtime khác hoặc Paseo báo cập nhật thất bại.
 Session đang chạy giữ nguyên tiến trình và hướng dẫn role; lần khởi chạy mới dùng binding mới.
 Việc mở managed session vẫn cần plugin đang chạy.
 
@@ -264,8 +264,8 @@ runtime cho các session còn đang chạy. Sau đó chạy `paseo plugin remove
 
 ### Migrate từ 0.6.0 trở xuống
 
-Khi không có agent đang chạy, dùng lệnh update/reload ở trên, rồi mở **SLP → Inspect**
-và chạy **Update SLP runtime**. Lựa chọn role đã lưu và Peer pool dùng chung được giữ lại.
+Khi không có agent đang chạy, dùng lệnh update/reload ở trên, rồi mở **SLP → Inspect**.
+Máy đã activate sẽ tự cập nhật runtime. Lựa chọn role đã lưu và Peer pool dùng chung được giữ lại.
 Thông thường không cần cài lại hay migrate state bằng tay.
 
 Chỉ xử lý các mục sau nếu bản cài của bạn có liên quan:

@@ -14,7 +14,8 @@ and dependency locks are supporting artifacts, not additional runtime owners.
 
 | Files | Responsibility |
 |---|---|
-| plugin/paseo-plugin.json, plugin/index.server.ts | Plugin identity/host requirement and synchronous server contribution: register RPCs, construct the owned stores and lifecycle hooks, and return cleanup. No runtime installation at plugin load. |
+| plugin/paseo-plugin.json, plugin/index.server.ts | Plugin identity/host requirement and synchronous server contribution: register RPCs, construct the owned stores and lifecycle hooks, and return cleanup. The load itself installs no runtime; the first connected call can start the update of an existing binding. |
+| plugin/server/runtime-follow.ts | In-memory decision to rebind an existing `ACTIVE` binding to the packaged candidate after a plugin update, and one failure notification. The manager still owns the mutation. |
 | plugin/index.client.tsx | Register the Manager surface, workspace work panel, navigation entries and recipient-workspace supervision bell; return contribution cleanup. |
 | plugin/shared/contracts.ts | Strict plugin-owned RPC envelopes, receipt, intent and persisted-view schemas plus erased module interfaces used by the server, client and verification adapters. Host-owned CatalogOutput descriptors (model, mode, thinking/select option and toggle/select feature) validate known fields and strip unknown keys; optional desktopTrigger is an opaque host-owned display string, preserving known and future values. Host descriptor additions therefore do not break the picker or widen configuration authority. |
 | plugin/shared/supervision.ts | Supervision store migrations, role predicates, effective routes, bounded communication evidence/findings and RPC schemas. |
