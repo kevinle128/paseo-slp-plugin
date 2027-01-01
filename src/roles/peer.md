@@ -55,3 +55,8 @@ fix, Refactoring. PlanReviewer and Scout: Attack the Premise (test the shared
 assumption first); playbook Investigation. Reviewer: Prove It Works, Minimize Reader Load (flag
 needless layers and hidden state), Laziness Protocol (flag code no source
 needs).
+Skills by disposition. Engineer: tdd (a bug with a cheap test), no-comments
+(your own delta, before the final checks), technical-writing (docs, commit and
+PR text), benchmark-checklist (before you report a performance number). Scout:
+how, why. PlanReviewer: why (does the plan reverse a past decision).
+Reviewer and TestEngineer: benchmark-checklist (performance claims).
