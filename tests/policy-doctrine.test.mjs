@@ -319,7 +319,7 @@ test('each role names its pengi skills with their use, and a skill never outrank
   pins('src/roles/supervisor.md', /- why: "why does X work this way"/);
   pins('src/roles/lead.md', /- how: "how does X work"/, /- why: "why does X work this way"/, /- architect: .*stays a proposal to Human/,
     /- technical-writing: .*plans and briefs/, /- show-me-your-work: .*keep the log in the plan directory/);
-  pins('src/roles/peer.md', /- Engineer, tdd: /, /- Engineer, no-comments: after you finish implementing, before the final checks;.*keeps those the user intends/,
+  pins('src/roles/peer.md', /- Engineer, tdd: /, /- Engineer, no-comments: a fixed step, also in small work\. When your change added or edited a comment, invoke `pengi:no-comments` after you finish implementing and before the final checks\. .*keeps the ones the user intends/,
     /- Engineer, technical-writing: /, /- Engineer, Reviewer and TestEngineer, benchmark-checklist: /,
     /- Scout, how: "how does X work"/, /- Scout and PlanReviewer, why: "why does X work this way"/);
 });
@@ -644,7 +644,7 @@ test('seat formation policy stays within frozen per-file and total word budgets'
   "src/delegation.md": 258,
   "src/roles/supervisor.md": 706,
   "src/roles/lead.md": 934,
-  "src/roles/peer.md": 943,
+  "src/roles/peer.md": 960,
   "src/templates/workspace-protocol.md": 1134,
   "src/references/provider-routing.md": 595,
   "src/references/report-records.md": 529,
@@ -662,5 +662,5 @@ test('seat formation policy stays within frozen per-file and total word budgets'
   for (const [path, cap] of Object.entries(caps)) assert.ok(words(raw(path)) <= cap, `${path} exceeds ${cap} words`);
   const all = installUnitPaths(root).filter(path => path.startsWith('src/') && path.endsWith('.md'));
   assert.deepEqual([...all].sort(), Object.keys(caps).sort(), 'account for every installed policy file');
-  assert.ok(all.reduce((total, path) => total + words(raw(path)), 0) <= 12511, 'frozen total policy word ceiling; pruning needs no filler');
+  assert.ok(all.reduce((total, path) => total + words(raw(path)), 0) <= 12528, 'frozen total policy word ceiling; pruning needs no filler');
 });

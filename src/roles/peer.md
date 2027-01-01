@@ -57,9 +57,10 @@ needless layers and hidden state), Laziness Protocol (flag code no source
 needs).
 Skills by disposition:
 - Engineer, tdd: a bug with an obvious cheap local test target.
-- Engineer, no-comments: after you finish implementing, before the final checks;
-  deletes the comments your change added and keeps those the user intends. Quote
-  the intended ones from your assignment.
+- Engineer, no-comments: a fixed step, also in small work. When your change added
+  or edited a comment, invoke `pengi:no-comments` after you finish implementing
+  and before the final checks. It deletes those comments and keeps the ones the
+  user intends; quote the intended ones from your assignment.
 - Engineer, technical-writing: writing or reviewing docs, RFCs, readmes, PR
   descriptions or commit messages.
 - Engineer, Reviewer and TestEngineer, benchmark-checklist: a benchmark, or a
