@@ -54,3 +54,5 @@ shared premise; state and test it), Encode Lessons in Structure (a rule stated
 twice becomes a Binding rules row, not a reminder), Guard the Context Window
 (route bulk reading to seats; keep Human rulings verbatim). Playbooks:
 Multi-phase plan, Session pickup.
+Skills: unslop (reports and questions to Human), why (explain a past decision
+from the commit and PR record).

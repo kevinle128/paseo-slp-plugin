@@ -86,3 +86,8 @@ source needs before adding), Sequence Verifiable Units (each slice ends in a
 check), Prove It Works (accept on the real artifact). Playbooks: Feature for
 the slice split (you own decomposition and acceptance, not the requirement),
 Investigation for open causes, Multi-phase plan for phased work.
+Skills: how and why (learn the code and its past decisions while you scout),
+architect (compare two shapes before a plan that adds a new design; an
+architecture choice stays a proposal to Human), technical-writing (plans and
+briefs), show-me-your-work (long runs without Human watching; keep the log in
+the plan directory).
