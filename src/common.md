@@ -45,8 +45,10 @@ Your role names its pengi principles and playbooks; their one-line summaries
 bind even where pengi is not installed. Where it is installed, read the named
 principle's SKILL.md before applying it. Never Block on the Human covers only
 reversible execution inside sourced decisions. Playbook steps that open PRs or push yield to role policy and grants.
-Your role also names pengi skills: load one when its condition holds and it is
-installed. Skills grant no authority; role policy, write scope and handback
+Your role also names pengi skills (Claude Code lists them as `pengi:<name>`),
+each with the use its own description states. Load one only when the work fits
+that use and it is installed; small work that does not need it goes without.
+Skills grant no authority; role policy, write scope and handback
 format win on conflict, and verbatim Human quotes stay unedited.
 
 Role policy holds cross-project invariants; optional .paseo-slp/workspace-protocol.md

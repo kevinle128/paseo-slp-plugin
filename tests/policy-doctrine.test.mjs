@@ -313,13 +313,15 @@ test('requirements, business rules and architecture come from sources; unsourced
   pins(template, /^.*## Binding rules .*Launch copies this section verbatim into every Supervisor, Lead and Peer assignment/);
 });
 
-test('each role names its pengi skills with a condition, and a skill never outranks role policy', () => {
-  pins('src/common.md', /load one when its condition holds and it is installed/,
+test('each role names its pengi skills with their use, and a skill never outranks role policy', () => {
+  pins('src/common.md', /Load one only when the work fits that use and it is installed; small work that does not need it goes without/,
     /Skills grant no authority; role policy, write scope and handback format win on conflict, and verbatim Human quotes stay unedited/);
-  pins('src/roles/supervisor.md', /Skills: unslop \([^)]+\), why \([^)]+\)/);
-  pins('src/roles/lead.md', /Skills: how and why \([^)]+\), architect \([^)]*stays a proposal to Human\), technical-writing \([^)]+\), show-me-your-work \([^)]*plan directory\)/);
-  pins('src/roles/peer.md', /Engineer: tdd \([^)]+\), no-comments \(your own delta, before the final checks\), technical-writing \([^)]+\), benchmark-checklist/,
-    /Scout: how, why\. PlanReviewer: why \([^)]+\)\. Reviewer and TestEngineer: benchmark-checklist/);
+  pins('src/roles/supervisor.md', /- why: "why does X work this way"/);
+  pins('src/roles/lead.md', /- how: "how does X work"/, /- why: "why does X work this way"/, /- architect: .*stays a proposal to Human/,
+    /- technical-writing: .*plans and briefs/, /- show-me-your-work: .*keep the log in the plan directory/);
+  pins('src/roles/peer.md', /- Engineer, tdd: /, /- Engineer, no-comments: after you finish implementing, before the final checks;.*keeps those the user intends/,
+    /- Engineer, technical-writing: /, /- Engineer, Reviewer and TestEngineer, benchmark-checklist: /,
+    /- Scout, how: "how does X work"/, /- Scout and PlanReviewer, why: "why does X work this way"/);
 });
 
 test('governance owns evidence-led investigation, bounded contact and authorized cross-project relay', () => {
@@ -638,11 +640,11 @@ test('absent workspace protocol is the built-in default and a present file stays
 
 test('seat formation policy stays within frozen per-file and total word budgets', () => {
   const caps = {
-  "src/common.md": 865,
+  "src/common.md": 891,
   "src/delegation.md": 258,
-  "src/roles/supervisor.md": 707,
-  "src/roles/lead.md": 890,
-  "src/roles/peer.md": 880,
+  "src/roles/supervisor.md": 706,
+  "src/roles/lead.md": 934,
+  "src/roles/peer.md": 943,
   "src/templates/workspace-protocol.md": 1134,
   "src/references/provider-routing.md": 595,
   "src/references/report-records.md": 529,
@@ -660,5 +662,5 @@ test('seat formation policy stays within frozen per-file and total word budgets'
   for (const [path, cap] of Object.entries(caps)) assert.ok(words(raw(path)) <= cap, `${path} exceeds ${cap} words`);
   const all = installUnitPaths(root).filter(path => path.startsWith('src/') && path.endsWith('.md'));
   assert.deepEqual([...all].sort(), Object.keys(caps).sort(), 'account for every installed policy file');
-  assert.ok(all.reduce((total, path) => total + words(raw(path)), 0) <= 12379, 'frozen total policy word ceiling; pruning needs no filler');
+  assert.ok(all.reduce((total, path) => total + words(raw(path)), 0) <= 12511, 'frozen total policy word ceiling; pruning needs no filler');
 });

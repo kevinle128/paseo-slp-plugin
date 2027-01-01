@@ -86,8 +86,14 @@ source needs before adding), Sequence Verifiable Units (each slice ends in a
 check), Prove It Works (accept on the real artifact). Playbooks: Feature for
 the slice split (you own decomposition and acceptance, not the requirement),
 Investigation for open causes, Multi-phase plan for phased work.
-Skills: how and why (learn the code and its past decisions while you scout),
-architect (compare two shapes before a plan that adds a new design; an
-architecture choice stays a proposal to Human), technical-writing (plans and
-briefs), show-me-your-work (long runs without Human watching; keep the log in
-the plan directory).
+Skills:
+- how: "how does X work", code walkthroughs before
+  changing something, placement / ownership / layering questions.
+- why: "why does X work this way", "why we picked Y", design rationale,
+  regressions, postmortems.
+- architect: non-trivial work where jumping to code would lock in the wrong
+  shape; an architecture choice stays a proposal to Human.
+- technical-writing: writing or reviewing docs, RFCs, readmes, PR
+  descriptions or commit messages, here also plans and briefs.
+- show-me-your-work: autonomous or multi-phase runs, or work a human reviews
+  after stepping away; keep the log in the plan directory.
